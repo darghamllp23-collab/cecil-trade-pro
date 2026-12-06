@@ -1995,6 +1995,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       this.mouse = { x: -1, y: -1, i: -1, p: null, inside: false };
       this.hoverHandle = null;
       this.drag = null;
+      this.lastPointerType = 'mouse';
       this.W = 0; this.H = 0; this.DPR = 1;
       this.L = null;
       this.range = [0, 1];
@@ -3203,12 +3204,13 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
 
     drawHandles(d) {
       const ctx = this.ctx;
+      const radius = this.lastPointerType === 'touch' || this.lastPointerType === 'pen' ? 6 : 4.8;
       for (const p of d.pts) {
         const x = this.x(p.i), y = this.y(p.p);
         ctx.fillStyle = '#0a0e15';
         ctx.strokeStyle = COL.accent;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.arc(x, y, 4.2, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(x, y, radius, 0, 7); ctx.fill(); ctx.stroke();
       }
     }
 
@@ -3839,6 +3841,8 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       this._cancelLongPress();
       if (this.replayPick || this.tool !== 'cursor') return;
       const { x, y } = this._pos(e);
+      // Existing drawings must remain draggable; don't replace a drawing drag with the long-press marker.
+      if (this.hitTest(x, y)) return;
       const L = this.L;
       if (!L) return;
       if (x < L.plotL || x > L.plotR || y < L.plotT || y > L.mainB) return;
@@ -3911,24 +3915,36 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
 
     /* ---------------- hit testing ---------------- */
     hitTest(x, y) {
-      const tol = 7;
+      const touch = this.lastPointerType === 'touch' || this.lastPointerType === 'pen';
+      const tol = touch ? 13 : 7;
+      const handleTol = touch ? 16 : 9;
       for (let k = this.drawings.length - 1; k >= 0; k--) {
         const d = this.drawings[k];
-        if (!d.visible) continue;
+        if (!d.visible || !d.pts || !d.pts.length) continue;
         const P = d.pts.map(p => ({ x: this.x(p.i), y: this.y(p.p) }));
+
+        // Endpoints are independent resize handles. A larger target is used on touch screens.
+        for (let h = 0; h < P.length; h++) {
+          if (Math.hypot(x - P[h].x, y - P[h].y) < handleTol) return { d, handle: h };
+        }
+
         if (d.type === 'hline' && Math.abs(y - P[0].y) < tol) return { d, handle: -1 };
         if (d.type === 'vline' && Math.abs(x - P[0].x) < tol) return { d, handle: -1 };
-        if (d.type === 'text' && Math.hypot(x - P[0].x, y - P[0].y) < 40) return { d, handle: -1 };
-        if (d.type === 'rect' || d.type === 'position') {
-          const x0 = Math.min(P[0].x, P[1].x), x1 = Math.max(P[0].x, P[1].x);
-          const y0 = Math.min(P[0].y, P[1].y), y1 = Math.max(P[0].y, P[1].y);
-          if (x >= x0 && x <= x1 && y >= y0 && y <= y1) {
-            for (let h = 0; h < P.length; h++) if (Math.hypot(x - P[h].x, y - P[h].y) < 8) return { d, handle: h };
+        if (d.type === 'text' && Math.hypot(x - P[0].x, y - P[0].y) < (touch ? 48 : 40)) return { d, handle: -1 };
+
+        // Rectangles, ruler measurements, Fibonacci zones and risk/reward tools can be moved
+        // by dragging anywhere inside their visible working area, not only along the diagonal.
+        if (['rect', 'position', 'measure', 'fib'].includes(d.type) && P.length >= 2) {
+          const x0 = Math.min(P[0].x, P[1].x);
+          const x1 = d.type === 'fib' ? Math.max(P[1].x, this.L.plotR) : Math.max(P[0].x, P[1].x);
+          const y0 = Math.min(P[0].y, P[1].y);
+          const y1 = Math.max(P[0].y, P[1].y);
+          if (x >= x0 - tol && x <= x1 + tol && y >= y0 - tol && y <= y1 + tol) {
             return { d, handle: -1 };
           }
           continue;
         }
-        for (let h = 0; h < P.length; h++) if (Math.hypot(x - P[h].x, y - P[h].y) < 8) return { d, handle: h };
+
         for (let h = 0; h < P.length - 1; h++) {
           if (this.distToSeg(x, y, P[h], P[h + 1]) < tol) return { d, handle: -1 };
         }
@@ -4051,6 +4067,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
     }
 
     _down(e) {
+      this.lastPointerType = e.pointerType || 'mouse';
       const { x, y } = this._pos(e);
       const L = this.L;
       if (this.lp) { this.lp = null; if (this.onLongPressClose) this.onLongPressClose(); }
@@ -4089,7 +4106,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       const tHit = (!dHit && this.showTrades) ? this.hitTrade(x, y) : null;
       // one finger / left mouse drag = free pan (X + Y). Trades and drawings
       // are selected on a tap (no movement) so they never block panning.
-      if (e.button === 1 || (this.tool === 'cursor' && !dHit) || (isTouch && this.tool === 'cursor')) {
+      if (e.button === 1 || (this.tool === 'cursor' && !dHit)) {
         this.drag = {
           mode: 'pan',
           x0: x, y0: y,
