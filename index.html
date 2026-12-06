@@ -5934,6 +5934,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
     // chart
     chart = new Chart($("#chart"), { tf: layout.tf || "1h" });
     window.__chart = chart;
+    window.__CECIL_CHART_STATE__ = () => ({ sym: SYM, tf: TF });
     chart.showTrades = layout.trades !== false;
     chart.logScale = !!layout.log;
     chart.grid = true;
@@ -9897,8 +9898,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  let journal=read(KEYS.journal,[]),trades=read(KEYS.trades,[]),lastAnalysis=null,lastBars=null,lastAnalysisSym=null,lastAnalysisTf=null;
  let autoTimer=null, scanning=false;
  function live(){return window.__LIVE||null}
- function currentSym(){const l=live();return COINS.includes(l?.sym)?l.sym:'btc'}
- function currentTf(){const l=live();return SEC[l?.tf]?l.tf:'15m'}
+ function currentSym(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.sym||l?.sym;return v==='btc'?'btc':(COINS.includes(v)?v:(v||'btc'))}
+ function currentTf(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.tf||l?.tf;return SEC[v]?v:'15m'}
  function tfLabel(tf){return tf}
  function fmtTime(t){try{return new Date(t*1000).toLocaleString()}catch(e){return '—'}}
  function setTop(text,good){const e=$('satiTopStatus');e.textContent=text;e.className='sati-badge'+(good===true?' good':good===false?' bad':'')}
