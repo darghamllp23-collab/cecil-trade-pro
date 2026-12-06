@@ -43,22 +43,28 @@ async function forexReference() {
   return { base: 'USD', date: data.date, rates: data.rates, source: 'Frankfurter / ECB reference rates', freshness: 'daily_reference', note: 'Daily reference rates, not an executable or tick-by-tick FX feed.' };
 }
 async function stockSnapshots() {
-  const symbols = STOCKS.map(x => x[0]).join(',');
-  const csv = await fetchText('https://stooq.com/q/l/?s=' + symbols + '&f=sd2t2ohlcv&h&e=csv', 9000);
-  const lines = csv.trim().split(/\r?\n/);
-  if (lines.length < 2) throw new Error('Stooq returned no stock rows');
-  const headers = lines[0].split(',');
-  const items = lines.slice(1).map(line => {
-    const cells = line.split(',');
-    const row = Object.fromEntries(headers.map((h, i) => [h, cells[i]]));
-    const key = (row.Symbol || '').toLowerCase();
-    const label = STOCKS.find(x => x[0] === key)?.[1] || (row.Symbol || '').toUpperCase();
-    const price = Number(row.Close);
-    if (!Number.isFinite(price) || price <= 0) return null;
-    return { symbol: label, price, date: row.Date, time: row.Time, open: Number(row.Open), high: Number(row.High), low: Number(row.Low), source: 'Stooq', freshness: 'delayed_daily_snapshot' };
-  }).filter(Boolean);
-  if (!items.length) throw new Error('Stooq returned no valid stock prices');
-  return { items, source: 'Stooq', freshness: 'delayed_daily_snapshot', note: 'Last available daily snapshot; not real-time exchange data.' };
+  const apiKey = process.env.TWELVE_DATA_API_KEY;
+  if (!apiKey) throw new Error('Twelve Data is selected for stocks, but TWELVE_DATA_API_KEY is not configured in Vercel Production environment');
+  const symbols = ['AAPL', 'MSFT', 'NVDA', 'GOOGL', 'AMZN', 'TSLA', 'SPY', 'QQQ'];
+  const results = await Promise.allSettled(symbols.map(async (symbol) => {
+    const params = new URLSearchParams({ symbol, apikey: apiKey });
+    const data = await fetchJson('https://api.twelvedata.com/quote?' + params.toString(), 9000);
+    if (!data || data.status === 'error' || data.code) throw new Error(symbol + ': ' + (data && data.message || 'provider error'));
+    const price = Number(data.close);
+    if (!Number.isFinite(price) || price <= 0) throw new Error(symbol + ': invalid quote');
+    return {
+      symbol, name: data.name || symbol, price, open: Number(data.open), high: Number(data.high),
+      low: Number(data.low), previousClose: Number(data.previous_close),
+      change: Number(data.change), changePct: Number(data.percent_change),
+      volume: Number(data.volume), marketOpen: data.is_market_open === true || data.is_market_open === 'true',
+      exchange: data.exchange || null, quoteDate: data.datetime || null,
+      source: 'Twelve Data', freshness: 'provider_quote'
+    };
+  }));
+  const items = results.filter(x => x.status === 'fulfilled').map(x => x.value);
+  const errors = results.filter(x => x.status === 'rejected').map(x => String(x.reason && x.reason.message || x.reason));
+  if (!items.length) throw new Error(errors.join('; ') || 'Twelve Data returned no stock quotes');
+  return { items, source: 'Twelve Data', freshness: 'provider_quote', partial: items.length !== symbols.length, errors, note: 'Quote freshness and market-open status are supplied by Twelve Data; availability depends on the account plan.' };
 }
 async function settle(fn) {
   try { return { status: 'ok', data: await fn() }; }
