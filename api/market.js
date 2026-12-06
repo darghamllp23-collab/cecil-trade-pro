@@ -52,41 +52,28 @@ async function stockSnapshots() {
       if (!data || data.status === 'error' || data.code) throw new Error(symbol + ': ' + (data && data.message || 'provider error'));
       const price = Number(data.close);
       if (!Number.isFinite(price) || price <= 0) throw new Error(symbol + ': invalid quote');
-      return {
-        symbol, name: data.name || symbol, price, open: Number(data.open), high: Number(data.high),
-        low: Number(data.low), previousClose: Number(data.previous_close),
-        change: Number(data.change), changePct: Number(data.percent_change),
-        volume: Number(data.volume), marketOpen: data.is_market_open === true || data.is_market_open === 'true',
-        exchange: data.exchange || null, quoteDate: data.datetime || null,
-        source: 'Twelve Data', freshness: 'provider_quote'
-      };
+      return { symbol, name: data.name || symbol, price, open: Number(data.open), high: Number(data.high), low: Number(data.low), previousClose: Number(data.previous_close), change: Number(data.change), changePct: Number(data.percent_change), volume: Number(data.volume), marketOpen: data.is_market_open === true || data.is_market_open === 'true', exchange: data.exchange || null, quoteDate: data.datetime || null, source: 'Twelve Data', freshness: 'provider_quote' };
     }));
     const items = results.filter(x => x.status === 'fulfilled').map(x => x.value);
-    const errors = results.filter(x => x.status === 'rejected').map(x => String(x.reason && x.reason.message || x.reason));
-    if (items.length) return { items, source: 'Twelve Data', freshness: 'provider_quote', partial: items.length !== symbols.length, errors, note: 'Quote freshness and market-open status are supplied by Twelve Data; availability depends on the account plan.' };
+    if (items.length) return { items, source: 'Twelve Data', freshness: 'provider_quote', partial: items.length !== symbols.length, note: 'Provider quote; availability and freshness depend on the account plan.' };
   }
-  const stooqSymbols = symbols.map(x => x.toLowerCase() + '.us').join(',');
-  const csv = await fetchText('https://stooq.com/q/l/?s=' + stooqSymbols + '&f=sd2t2ohlcv&h&e=csv', 10000);
-  const lines = csv.trim().split(/\r?\n/);
-  if (lines.length < 2) throw new Error('Twelve Data unavailable and Stooq returned no stock rows');
-  const headers = lines[0].split(',');
-  const items = lines.slice(1).map(line => {
-    const cells = line.split(',');
-    const row = Object.fromEntries(headers.map((h, i) => [h, cells[i]]));
-    const symbol = symbols.find(x => x.toLowerCase() + '.us' === String(row.Symbol || '').toLowerCase());
-    const price = Number(row.Close);
-    if (!symbol || !Number.isFinite(price) || price <= 0) return null;
-    return {
-      symbol, price, open: Number(row.Open), high: Number(row.High), low: Number(row.Low),
-      quoteDate: [row.Date, row.Time].filter(Boolean).join(' '),
-      source: 'Stooq', freshness: 'delayed_daily_snapshot'
-    };
-  }).filter(Boolean);
-  if (!items.length) throw new Error('Twelve Data unavailable and Stooq returned no valid stock prices');
-  return {
-    items, source: 'Stooq', freshness: 'delayed_daily_snapshot', partial: items.length !== symbols.length,
-    note: 'Delayed daily stock snapshot used as a no-key fallback; not real-time quotes or intraday OHLC.'
-  };
+  const results = await Promise.allSettled(symbols.map(async (symbol) => {
+    const data = await fetchJson('https://query1.finance.yahoo.com/v8/finance/chart/' + symbol + '?range=5d&interval=1d', 10000);
+    const chart = data && data.chart && data.chart.result && data.chart.result[0];
+    if (!chart || !chart.meta) throw new Error(symbol + ': Yahoo Finance returned no chart data');
+    const meta = chart.meta, quote = chart.indicators && chart.indicators.quote && chart.indicators.quote[0] || {};
+    const valid = (quote.close || []).map((v, i) => ({ close: Number(v), open: Number((quote.open || [])[i]), high: Number((quote.high || [])[i]), low: Number((quote.low || [])[i]), volume: Number((quote.volume || [])[i]), time: (chart.timestamp || [])[i] })).filter(x => Number.isFinite(x.close) && x.close > 0);
+    const last = valid[valid.length - 1];
+    const price = Number(meta.regularMarketPrice || (last && last.close));
+    if (!Number.isFinite(price) || price <= 0) throw new Error(symbol + ': invalid Yahoo quote');
+    const previousClose = Number(meta.chartPreviousClose || meta.previousClose || (valid.length > 1 ? valid[valid.length - 2].close : NaN));
+    const change = Number.isFinite(previousClose) ? price - previousClose : null;
+    return { symbol, name: meta.longName || meta.shortName || symbol, price, open: last && last.open, high: Number(meta.regularMarketDayHigh || (last && last.high)), low: Number(meta.regularMarketDayLow || (last && last.low)), previousClose, change, changePct: Number.isFinite(previousClose) && previousClose ? change / previousClose * 100 : null, volume: Number(meta.regularMarketVolume || (last && last.volume)), exchange: meta.fullExchangeName || meta.exchangeName || null, quoteDate: meta.regularMarketTime ? new Date(meta.regularMarketTime * 1000).toISOString() : null, source: 'Yahoo Finance chart', freshness: 'market_snapshot', history: valid.slice(-5) };
+  }));
+  const items = results.filter(x => x.status === 'fulfilled').map(x => x.value);
+  const errors = results.filter(x => x.status === 'rejected').map(x => String(x.reason && x.reason.message || x.reason));
+  if (!items.length) throw new Error('No stock quote provider succeeded: ' + errors.join('; '));
+  return { items, source: 'Yahoo Finance chart', freshness: 'market_snapshot', partial: items.length !== symbols.length, errors, note: 'Yahoo Finance market snapshot and five daily observations; not a guaranteed real-time exchange feed.' };
 }
 async function settle(fn) {
   try { return { status: 'ok', data: await fn() }; }
