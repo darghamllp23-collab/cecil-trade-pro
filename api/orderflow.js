@@ -18,7 +18,7 @@ module.exports = async function handler(req, res) {
   if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return res.status(405).json({ ok: false, error: 'Method not allowed' }); }
   const symbol = String(req.query && req.query.symbol || 'BTCUSDT').toUpperCase();
   if (!ALLOWED.has(symbol)) return res.status(400).json({ ok: false, error: 'Unsupported symbol', supported: Array.from(ALLOWED) });
-  const base = 'https://api.binance.com/api/v3/';
+  const base = 'https://data-api.binance.vision/api/v3/';
   const futures = 'https://fapi.binance.com/fapi/v1/';
   const results = await Promise.allSettled([
     json(base + 'depth?symbol=' + symbol + '&limit=20'),
