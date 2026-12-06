@@ -34,6 +34,23 @@
   const topbar = document.querySelector('.topbar');
   const tfs = document.getElementById('tfs');
   if (topbar) topbar.insertBefore(button, tfs || null);
+  const extraSymbols = [
+    ['xrp','✕ XRP','Ripple'], ['ada','A ADA','Cardano'], ['doge','Ð DOGE','Dogecoin'],
+    ['link','⬡ LINK','Chainlink'], ['avax','▲ AVAX','Avalanche'], ['ltc','Ł LTC','Litecoin'],
+    ['dot','● DOT','Polkadot'], ['trx','T TRX','TRON'], ['sui','S SUI','Sui'], ['near','N NEAR','NEAR Protocol']
+  ];
+  const symBar = document.getElementById('symBar');
+  if (symBar) extraSymbols.forEach(([key, label, name]) => {
+    if (symBar.querySelector('[data-sym="' + key + '"]')) return;
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'symbtn';
+    item.dataset.sym = key;
+    item.title = name + ' · ' + key.toUpperCase() + 'USDT';
+    item.setAttribute('aria-label', item.title);
+    item.textContent = label;
+    symBar.appendChild(item);
+  });
 
   const overlay = document.createElement('div');
   overlay.id = 'cecilMarketPulseOverlay';
