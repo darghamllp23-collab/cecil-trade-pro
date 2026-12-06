@@ -4408,6 +4408,66 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       live: { kind: 'binance', symbol: 'SOLUSDT', fallback: { kind: 'okx', inst: 'SOL-USDT' },
               more: [{ kind: 'kucoin', symbol: 'SOL-USDT' }, { kind: 'gate', pair: 'SOL_USDT' }] },
       title: 'SOLUSDT Terminal \u2014 Solana'
+    },
+    xrp: {
+      key:'xrp', file:'data_xrp.json', dec:4, name:'ريبل', en:'XRPUSDT', icon:'✕',
+      brand:'XRPUSDT Terminal', sub:'XRP Live Chart', wm:'XRPUSDT · XRP',
+      live:{kind:'binance',symbol:'XRPUSDT',fallback:{kind:'okx',inst:'XRP-USDT'},more:[{kind:'kucoin',symbol:'XRP-USDT'},{kind:'gate',pair:'XRP_USDT'}]},
+      title:'XRPUSDT Terminal — Ripple'
+    },
+    ada: {
+      key:'ada', file:'data_ada.json', dec:4, name:'كاردانو', en:'ADAUSDT', icon:'A',
+      brand:'ADAUSDT Terminal', sub:'Cardano Live Chart', wm:'ADAUSDT · CARDANO',
+      live:{kind:'binance',symbol:'ADAUSDT',fallback:{kind:'okx',inst:'ADA-USDT'},more:[{kind:'kucoin',symbol:'ADA-USDT'},{kind:'gate',pair:'ADA_USDT'}]},
+      title:'ADAUSDT Terminal — Cardano'
+    },
+    doge: {
+      key:'doge', file:'data_doge.json', dec:5, name:'دوجكوين', en:'DOGEUSDT', icon:'Ð',
+      brand:'DOGEUSDT Terminal', sub:'Dogecoin Live Chart', wm:'DOGEUSDT · DOGECOIN',
+      live:{kind:'binance',symbol:'DOGEUSDT',fallback:{kind:'okx',inst:'DOGE-USDT'},more:[{kind:'kucoin',symbol:'DOGE-USDT'},{kind:'gate',pair:'DOGE_USDT'}]},
+      title:'DOGEUSDT Terminal — Dogecoin'
+    },
+    link: {
+      key:'link', file:'data_link.json', dec:3, name:'تشين لينك', en:'LINKUSDT', icon:'⬡',
+      brand:'LINKUSDT Terminal', sub:'Chainlink Live Chart', wm:'LINKUSDT · CHAINLINK',
+      live:{kind:'binance',symbol:'LINKUSDT',fallback:{kind:'okx',inst:'LINK-USDT'},more:[{kind:'kucoin',symbol:'LINK-USDT'},{kind:'gate',pair:'LINK_USDT'}]},
+      title:'LINKUSDT Terminal — Chainlink'
+    },
+    avax: {
+      key:'avax', file:'data_avax.json', dec:3, name:'أفالانش', en:'AVAXUSDT', icon:'▲',
+      brand:'AVAXUSDT Terminal', sub:'Avalanche Live Chart', wm:'AVAXUSDT · AVALANCHE',
+      live:{kind:'binance',symbol:'AVAXUSDT',fallback:{kind:'okx',inst:'AVAX-USDT'},more:[{kind:'kucoin',symbol:'AVAX-USDT'},{kind:'gate',pair:'AVAX_USDT'}]},
+      title:'AVAXUSDT Terminal — Avalanche'
+    },
+    ltc: {
+      key:'ltc', file:'data_ltc.json', dec:2, name:'لايتكوين', en:'LTCUSDT', icon:'Ł',
+      brand:'LTCUSDT Terminal', sub:'Litecoin Live Chart', wm:'LTCUSDT · LITECOIN',
+      live:{kind:'binance',symbol:'LTCUSDT',fallback:{kind:'okx',inst:'LTC-USDT'},more:[{kind:'kucoin',symbol:'LTC-USDT'},{kind:'gate',pair:'LTC_USDT'}]},
+      title:'LTCUSDT Terminal — Litecoin'
+    },
+    dot: {
+      key:'dot', file:'data_dot.json', dec:4, name:'بولكادوت', en:'DOTUSDT', icon:'●',
+      brand:'DOTUSDT Terminal', sub:'Polkadot Live Chart', wm:'DOTUSDT · POLKADOT',
+      live:{kind:'binance',symbol:'DOTUSDT',fallback:{kind:'okx',inst:'DOT-USDT'},more:[{kind:'kucoin',symbol:'DOT-USDT'},{kind:'gate',pair:'DOT_USDT'}]},
+      title:'DOTUSDT Terminal — Polkadot'
+    },
+    trx: {
+      key:'trx', file:'data_trx.json', dec:5, name:'ترون', en:'TRXUSDT', icon:'T',
+      brand:'TRXUSDT Terminal', sub:'TRON Live Chart', wm:'TRXUSDT · TRON',
+      live:{kind:'binance',symbol:'TRXUSDT',fallback:{kind:'okx',inst:'TRX-USDT'},more:[{kind:'kucoin',symbol:'TRX-USDT'},{kind:'gate',pair:'TRX_USDT'}]},
+      title:'TRXUSDT Terminal — TRON'
+    },
+    sui: {
+      key:'sui', file:'data_sui.json', dec:4, name:'سوي', en:'SUIUSDT', icon:'S',
+      brand:'SUIUSDT Terminal', sub:'Sui Live Chart', wm:'SUIUSDT · SUI',
+      live:{kind:'binance',symbol:'SUIUSDT',fallback:{kind:'okx',inst:'SUI-USDT'},more:[{kind:'kucoin',symbol:'SUI-USDT'},{kind:'gate',pair:'SUI_USDT'}]},
+      title:'SUIUSDT Terminal — Sui'
+    },
+    near: {
+      key:'near', file:'data_near.json', dec:3, name:'نير', en:'NEARUSDT', icon:'N',
+      brand:'NEARUSDT Terminal', sub:'NEAR Protocol Live Chart', wm:'NEARUSDT · NEAR',
+      live:{kind:'binance',symbol:'NEARUSDT',fallback:{kind:'okx',inst:'NEAR-USDT'},more:[{kind:'kucoin',symbol:'NEAR-USDT'},{kind:'gate',pair:'NEAR_USDT'}]},
+      title:'NEARUSDT Terminal — NEAR Protocol'
     }
   };
   let SYM = 'btc';
@@ -9683,7 +9743,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const status=$('lrStatus'),signal=$('lrSignal');status.textContent='جارٍ جلب شموع السوق الفعلية…';signal.textContent='جارٍ التحليل';
   try{
    const L=window.__LIVE;if(!L||typeof L.get!=='function')throw new Error('محرك البيانات الحية غير جاهز');
-   const sym=L.sym||'btc',tf=L.tf||'1h';if(sym==='xau')throw new Error('قارئ المؤشرات مخصص لأزواج العملات الرقمية؛ اختر BTC أو ETH أو BNB أو SOL');
+   const sym=L.sym||'btc',tf=L.tf||'1h';if(sym==='xau')throw new Error('قارئ المؤشرات مخصص لأزواج العملات الرقمية؛ اختر رمزاً رقمياً من القائمة');
    const pack=await L.get(sym,tf,true);if(!pack||!Array.isArray(pack.candles))throw new Error('مصدر الشموع لم يرجع بيانات');
    const c=pack.candles.map(k=>({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}));
    if(L.stale?.[sym])throw new Error('البيانات المعروضة محفوظة وقديمة؛ التحليل الحي متوقف');
@@ -9822,8 +9882,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  'use strict';
  const $=id=>document.getElementById(id);
  const KEYS={account:'sati.paper.account.v1',journal:'sati.paper.journal.v1',trades:'sati.paper.trades.v1',alerts:'sati.alerts.v1'};
- const COINS=['btc','eth','bnb','sol'];
- const NAMES={btc:'BTC/USDT',eth:'ETH/USDT',bnb:'BNB/USDT',sol:'SOL/USDT'};
+ const COINS=['btc','eth','bnb','sol','xrp','ada','doge','link','avax','ltc','dot','trx','sui','near'];
+ const NAMES={btc:'BTC/USDT',eth:'ETH/USDT',bnb:'BNB/USDT',sol:'SOL/USDT',xrp:'XRP/USDT',ada:'ADA/USDT',doge:'DOGE/USDT',link:'LINK/USDT',avax:'AVAX/USDT',ltc:'LTC/USDT',dot:'DOT/USDT',trx:'TRX/USDT',sui:'SUI/USDT',near:'NEAR/USDT'};
  const TFS=['5m','15m','1h','4h','1d'];
  const SEC={'1m':60,'5m':300,'15m':900,'30m':1800,'1h':3600,'4h':14400,'1d':86400};
  const fmt=(n,d)=>Number.isFinite(+n)?(+n).toLocaleString('en-US',{maximumFractionDigits:d??2}):'—';
@@ -9899,7 +9959,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  async function runLiquidity(){
   const sym=currentSym();if(!COINS.includes(sym))throw new Error('اختر BTC أو ETH أو BNB أو SOL');$('satiLiqStatus').textContent='قراءة الشموع ودفتر الأوامر…';const tf=currentTf(),bars=await getBars(sym,tf,true),lq=liquidityFromBars(bars);let book=null,bookErr='';
-  const map={btc:'BTCUSDT',eth:'ETHUSDT',bnb:'BNBUSDT',sol:'SOLUSDT'};
+  const map={btc:'BTCUSDT',eth:'ETHUSDT',bnb:'BNBUSDT',sol:'SOLUSDT',xrp:'XRPUSDT',ada:'ADAUSDT',doge:'DOGEUSDT',link:'LINKUSDT',avax:'AVAXUSDT',ltc:'LTCUSDT',dot:'DOTUSDT',trx:'TRXUSDT',sui:'SUIUSDT',near:'NEARUSDT'};
   try{const r=await fetch('https://data-api.binance.vision/api/v3/depth?symbol='+map[sym]+'&limit=100',{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);book=await r.json();if(!Array.isArray(book.bids)||!Array.isArray(book.asks))throw new Error('صيغة دفتر الأوامر غير صالحة')}catch(e){bookErr=e.message}
   let bid=0,ask=0,rows=[];if(book){bid=book.bids.reduce((s,x)=>s+(+x[0])*(+x[1]),0);ask=book.asks.reduce((s,x)=>s+(+x[0])*(+x[1]),0);for(const [side,arr] of [['شراء',book.bids.slice(0,5)],['بيع',book.asks.slice(0,5)]])for(const x of arr)rows.push({side,price:+x[0],qty:+x[1],value:(+x[0])*(+x[1])})}
   const imbalance=bid+ask?(bid-ask)/(bid+ask)*100:NaN;
@@ -9941,7 +10001,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const wins=out.filter(x=>x.pnl>0),loss=out.filter(x=>x.pnl<=0),grossWin=wins.reduce((s,x)=>s+x.pnl,0),grossLoss=Math.abs(loss.reduce((s,x)=>s+x.pnl,0));return {out,equity,net:equity-10000,winRate:out.length?wins.length/out.length*100:0,maxDD,profitFactor:grossLoss?grossWin/grossLoss:(grossWin?Infinity:0),wins:wins.length,losses:loss.length};
  }
  async function runBacktest(){const tf=$('satiBTTimeframe').value,sym=currentSym();if(!COINS.includes(sym))throw new Error('اختر عملة رقمية');$('satiBTStatus').textContent='جارٍ تحميل البيانات التاريخية وإجراء محاكاة بلا استخدام بيانات مستقبلية…';const bars=await getBars(sym,tf,true),fee=+$('satiBTFees').value||0,result=backtest(bars,fee);$('satiBTMetrics').innerHTML=[['عدد الصفقات',result.out.length],['نسبة الفوز',fmt(result.winRate,1)+'%'],['صافي النتيجة',fmt(result.net,2)+' USDT'],['Profit Factor',Number.isFinite(result.profitFactor)?fmt(result.profitFactor,2):'∞'],['أقصى تراجع',fmt(result.maxDD,2)+'%'],['نهاية الرصيد الافتراضي',fmt(result.equity,2)+' USDT']].map(x=>'<div class="sati-card"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('');$('satiBTBody').innerHTML=result.out.slice(-30).reverse().map(t=>'<tr><td>'+fmtTime(t.entryTime)+'</td><td>'+fmtTime(t.exitTime)+'</td><td>'+t.side+'</td><td>'+fmt(t.entry,6)+'</td><td>'+fmt(t.exit,6)+'</td><td class="'+(t.pnl>=0?'sati-up':'sati-down')+'">'+fmt(t.pnl,2)+' ('+t.reason+')</td></tr>').join('')||'<tr><td colspan="6">لم تظهر صفقات وفق شروط الاستراتيجية في هذه العينة.</td></tr>';$('satiBTStatus').textContent='اكتمل الاختبار على '+bars.length+' شمعة '+tf+' · '+(live()?.srcName?.[sym]||'مصدر السوق')+' · العمولة '+fee+'% لكل جهة. النتائج قبل أي تكاليف غير ممثلة أو انزلاق سعري.';return result;}
- async function scanMarkets(){if(scanning)return;scanning=true;$('satiScannerStatus').textContent='جارٍ فحص العملات الأربع…';const rows=[];try{for(const sym of COINS){try{const bars=await getBars(sym,'15m',true),a=analyze(bars,'15m');rows.push({sym,a});if(a.signal!=='NEUTRAL'){const key=sym+'|'+a.signal+'|'+a.bar,lastSent=read(KEYS.alerts,{});if(lastSent[sym]!==key){lastSent[sym]=key;write(KEYS.alerts,lastSent);sendAlert(sym,a)}}}catch(e){rows.push({sym,error:e.message})}}
+ async function scanMarkets(){if(scanning)return;scanning=true;$('satiScannerStatus').textContent='جارٍ فحص قائمة العملات الرقمية…';const rows=[];try{for(const sym of COINS){try{const bars=await getBars(sym,'15m',true),a=analyze(bars,'15m');rows.push({sym,a});if(a.signal!=='NEUTRAL'){const key=sym+'|'+a.signal+'|'+a.bar,lastSent=read(KEYS.alerts,{});if(lastSent[sym]!==key){lastSent[sym]=key;write(KEYS.alerts,lastSent);sendAlert(sym,a)}}}catch(e){rows.push({sym,error:e.message})}}
   $('satiScannerBody').innerHTML=rows.map(x=>x.a?'<tr><td>'+NAMES[x.sym]+'</td><td>'+fmt(x.a.last,6)+'</td><td class="'+(x.a.signal==='BUY'?'sati-up':x.a.signal==='SELL'?'sati-down':'sati-warn')+'">'+x.a.signal+'</td><td>'+x.a.bull+'/5 ↑ · '+x.a.bear+'/5 ↓</td><td>'+fmt(x.a.rsi,1)+'</td><td>'+fmtTime(x.a.bar)+'</td></tr>':'<tr><td>'+NAMES[x.sym]+'</td><td colspan="5" class="sati-warn">'+esc(x.error)+'</td></tr>').join('');$('satiScannerStatus').textContent='اكتمل المسح '+new Date().toLocaleTimeString()+' · التنبيه عند تغير إشارة آخر شمعة مغلقة فقط.';
  }finally{scanning=false}}
  function sendAlert(sym,a){const title='الساطي: '+NAMES[sym]+' '+a.signal,msg='توافق '+a.bull+'/5 صعود و'+a.bear+'/5 هبوط · السعر '+fmt(a.last,6);if('Notification'in window&&Notification.permission==='granted'){try{new Notification(title,{body:msg})}catch(e){}}else{$('satiScannerStatus').textContent+=' · '+title+' ('+fmt(a.last,6)+')'}}
@@ -9984,7 +10044,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    '<div class="sati-muted" style="margin-top:8px">وقت لقطة CryptoSocials: '+new Date(s.cutoff).toLocaleString()+' UTC · وقت تحديث بيانات ETF: 06/12/2026 03:02 UTC.</div>';
  }
 
- async function runRadar(){const map={btc:'BTCUSDT',eth:'ETHUSDT',bnb:'BNBUSDT',sol:'SOLUSDT'};$('satiRadarStatus').textContent='جارٍ تحميل بيانات التغير اليومي…';const out=[];for(const sym of COINS){try{const r=await fetch('https://data-api.binance.vision/api/v3/ticker/24hr?symbol='+map[sym],{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);const x=await r.json();out.push({sym,price:+x.lastPrice,change:+x.priceChangePercent,quote:+x.quoteVolume})}catch(e){out.push({sym,error:e.message})}}$('satiRadarMetrics').innerHTML=out.map(x=>'<div class="sati-card"><small>'+NAMES[x.sym]+' · تغير 24 ساعة</small><b class="'+(x.change>=0?'sati-up':'sati-down')+'">'+(Number.isFinite(x.change)?(x.change>0?'+':'')+fmt(x.change,2)+'%':'غير متاح')+'</b><p>السعر '+fmt(x.price,6)+' · حجم USDT '+fmt(x.quote,0)+'</p></div>').join('');$('satiRadarStatus').textContent='تحديث '+new Date().toLocaleTimeString()+' · المصدر Binance Spot ticker.';
+ async function runRadar(){const map={btc:'BTCUSDT',eth:'ETHUSDT',bnb:'BNBUSDT',sol:'SOLUSDT',xrp:'XRPUSDT',ada:'ADAUSDT',doge:'DOGEUSDT',link:'LINKUSDT',avax:'AVAXUSDT',ltc:'LTCUSDT',dot:'DOTUSDT',trx:'TRXUSDT',sui:'SUIUSDT',near:'NEARUSDT'};$('satiRadarStatus').textContent='جارٍ تحميل بيانات التغير اليومي…';const out=[];for(const sym of COINS){try{const r=await fetch('https://data-api.binance.vision/api/v3/ticker/24hr?symbol='+map[sym],{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);const x=await r.json();out.push({sym,price:+x.lastPrice,change:+x.priceChangePercent,quote:+x.quoteVolume})}catch(e){out.push({sym,error:e.message})}}$('satiRadarMetrics').innerHTML=out.map(x=>'<div class="sati-card"><small>'+NAMES[x.sym]+' · تغير 24 ساعة</small><b class="'+(x.change>=0?'sati-up':'sati-down')+'">'+(Number.isFinite(x.change)?(x.change>0?'+':'')+fmt(x.change,2)+'%':'غير متاح')+'</b><p>السعر '+fmt(x.price,6)+' · حجم USDT '+fmt(x.quote,0)+'</p></div>').join('');$('satiRadarStatus').textContent='تحديث '+new Date().toLocaleTimeString()+' · المصدر Binance Spot ticker.';
   $('satiProviderStatus').innerHTML=[['شموع OHLCV','متصل عبر محرك المنصة متعدد المصادر',true],['دفتر الأوامر','يُطلب مباشرة عند الفحص من Binance',true],['تغير السوق 24h','Binance Spot ticker',true],['CryptoETF Flows','لقطة موثقة متزامنة داخل هذه النسخة · ليست تحديثاً تلقائياً',true],['CryptoSocials','أرشيف X محفوظ · لقطة 7 أيام للأصول الأربعة',true],['CryptoAudit / Whale Feed','غير موصول — لا يتم اختلاق بيانات الحيتان',false],['الأخبار','غير موصول — يحتاج مزود أخبار ووسيط خادمي',false]].map(x=>'<div class="sati-kv"><span>'+x[0]+'</span><b class="'+(x[2]?'sati-up':'sati-warn')+'">'+x[1]+'</b></div>').join('');}
  function openPanel(){ $('satiOverlay').classList.add('open');$('satiOverlay').setAttribute('aria-hidden','false');refreshAll().catch(e=>{setTop('تعذر التحديث',false);$('satiMainSignal').textContent=e.message})}
  function closePanel(){$('satiOverlay').classList.remove('open');$('satiOverlay').setAttribute('aria-hidden','true')}
