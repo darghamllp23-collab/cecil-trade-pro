@@ -5104,7 +5104,10 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       const cfg = SYMBOLS[sym].live;
       let url, onOpen = null, onMsg;
 
-      if (cfg.kind === 'binance') {
+      if (cfg.kind === 'goldApi') {
+        // Spot gold has no centralized exchange trade websocket; use the official quote poller below.
+        url = null;
+      } else if (cfg.kind === 'binance') {
         url = 'wss://data-stream.binance.vision/ws/' + cfg.symbol.toLowerCase() + '@trade';
         onMsg = ev => {
           try {
