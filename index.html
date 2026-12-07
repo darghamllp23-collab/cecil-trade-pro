@@ -5163,7 +5163,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
         onMsg = ev => {
           try {
             const m = JSON.parse(ev.data);
-            if (m && m.p && m.T) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q);
+            if (m && m.p && m.T) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q, m.m === true);
           } catch (e) {}
         };
       } else if (cfg.kind === 'goldApi') {
@@ -5173,7 +5173,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
         onMsg = ev => {
           try {
             const m = JSON.parse(ev.data);
-            if (m.p) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q);
+            if (m.p) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q, m.m === true);
           } catch (e) {}
         };
       } else {
@@ -5295,7 +5295,14 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
     },
 
     /* ---------- وصول صفقة ---------- */
-    onTick(sym, rawPrice, ts, size) {
+    onTick(sym, rawPrice, ts, size, buyerMaker) {
+      if (sym === 'xau' && Number(size) > 0 && Number.isFinite(Number(size))) {
+        const tape = this.goldTrades || (this.goldTrades = []);
+        const trade = { p: Number(rawPrice), q: Number(size), T: Number(ts) * 1000, m: buyerMaker === true };
+        const prev = tape[tape.length - 1];
+        if (!prev || prev.T !== trade.T || prev.p !== trade.p || prev.q !== trade.q || prev.m !== trade.m) tape.push(trade);
+        if (tape.length > 2000) tape.splice(0, tape.length - 2000);
+      }
       if (sym !== SYM || !chart || !chart.raw || !chart.raw.length) return;
       if (this.stale[sym]) return;
       if (!isFinite(rawPrice) || rawPrice <= 0) return;
@@ -10390,11 +10397,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    const pull=async url=>{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
    let results;
    if(isGold){
-    const snapshot=await pull('/api/orderflow?symbol='+encodeURIComponent(pair));
-    if(!snapshot||!snapshot.ok||snapshot.symbol!==pair)throw new Error(snapshot?.error||'Gold futures order-flow proxy returned invalid data');
+    const tape=(window.__LIVE?.goldTrades||[]).slice(-1000);
     results=[
-     {status:'fulfilled',value:{bids:(snapshot.book?.bids||[]).map(x=>[x.price,x.qty]),asks:(snapshot.book?.asks||[]).map(x=>[x.price,x.qty])}},
-     {status:'fulfilled',value:Array.isArray(snapshot.trades?.items)?snapshot.trades.items:[]}
+     {status:'fulfilled',value:null},
+     {status:'fulfilled',value:tape}
     ];
    }else{
     results=await Promise.allSettled([
@@ -10422,7 +10428,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    }
    const cvd=Array(bars.length).fill(NaN);let cumulative=0;
    for(let i=0;i<bars.length;i++){const d=footprint[i];if(d&&d.buy+d.sell>0)cumulative+=d.buy-d.sell;cvd[i]=cumulative}
-   window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd,sellUsd,buyCount,sellCount,bidWalls,askWalls,footprint,cvd,bookOk:!!book,tapeOk:Array.isArray(tape),bookError:results[0].status==='rejected'?String(results[0].reason?.message||results[0].reason):'',tapeError:results[1].status==='rejected'?String(results[1].reason?.message||results[1].reason):''};
+   window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd,sellUsd,buyCount,sellCount,bidWalls,askWalls,footprint,cvd,bookOk:!!book,tapeOk:Array.isArray(tape),bookError:results[0].status==='rejected'?String(results[0].reason?.message||results[0].reason):(isGold?'REST depth unavailable in this region; trade tape is from Binance WebSocket':''),tapeError:results[1].status==='rejected'?String(results[1].reason?.message||results[1].reason):''};
    if(window.__chart)window.__chart.draw();
   }catch(e){window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd:null,sellUsd:null,bidWalls:[],askWalls:[],footprint:[],cvd:[],error:e.message};if(window.__chart)window.__chart.draw()}
   finally{orderFlowBusy=false}
@@ -12946,7 +12952,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         onMsg = ev => {
           try {
             const m = JSON.parse(ev.data);
-            if (m && m.p && m.T) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q);
+            if (m && m.p && m.T) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q, m.m === true);
           } catch (e) {}
         };
       } else if (cfg.kind === 'goldApi') {
@@ -12956,7 +12962,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         onMsg = ev => {
           try {
             const m = JSON.parse(ev.data);
-            if (m.p) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q);
+            if (m.p) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q, m.m === true);
           } catch (e) {}
         };
       } else {
@@ -13078,7 +13084,14 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     },
 
     /* ---------- وصول صفقة ---------- */
-    onTick(sym, rawPrice, ts, size) {
+    onTick(sym, rawPrice, ts, size, buyerMaker) {
+      if (sym === 'xau' && Number(size) > 0 && Number.isFinite(Number(size))) {
+        const tape = this.goldTrades || (this.goldTrades = []);
+        const trade = { p: Number(rawPrice), q: Number(size), T: Number(ts) * 1000, m: buyerMaker === true };
+        const prev = tape[tape.length - 1];
+        if (!prev || prev.T !== trade.T || prev.p !== trade.p || prev.q !== trade.q || prev.m !== trade.m) tape.push(trade);
+        if (tape.length > 2000) tape.splice(0, tape.length - 2000);
+      }
       if (sym !== SYM || !chart || !chart.raw || !chart.raw.length) return;
       if (this.stale[sym]) return;
       if (!isFinite(rawPrice) || rawPrice <= 0) return;
@@ -18173,11 +18186,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    const pull=async url=>{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
    let results;
    if(isGold){
-    const snapshot=await pull('/api/orderflow?symbol='+encodeURIComponent(pair));
-    if(!snapshot||!snapshot.ok||snapshot.symbol!==pair)throw new Error(snapshot?.error||'Gold futures order-flow proxy returned invalid data');
+    const tape=(window.__LIVE?.goldTrades||[]).slice(-1000);
     results=[
-     {status:'fulfilled',value:{bids:(snapshot.book?.bids||[]).map(x=>[x.price,x.qty]),asks:(snapshot.book?.asks||[]).map(x=>[x.price,x.qty])}},
-     {status:'fulfilled',value:Array.isArray(snapshot.trades?.items)?snapshot.trades.items:[]}
+     {status:'fulfilled',value:null},
+     {status:'fulfilled',value:tape}
     ];
    }else{
     results=await Promise.allSettled([
@@ -18205,7 +18217,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    }
    const cvd=Array(bars.length).fill(NaN);let cumulative=0;
    for(let i=0;i<bars.length;i++){const d=footprint[i];if(d&&d.buy+d.sell>0)cumulative+=d.buy-d.sell;cvd[i]=cumulative}
-   window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd,sellUsd,buyCount,sellCount,bidWalls,askWalls,footprint,cvd,bookOk:!!book,tapeOk:Array.isArray(tape),bookError:results[0].status==='rejected'?String(results[0].reason?.message||results[0].reason):'',tapeError:results[1].status==='rejected'?String(results[1].reason?.message||results[1].reason):''};
+   window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd,sellUsd,buyCount,sellCount,bidWalls,askWalls,footprint,cvd,bookOk:!!book,tapeOk:Array.isArray(tape),bookError:results[0].status==='rejected'?String(results[0].reason?.message||results[0].reason):(isGold?'REST depth unavailable in this region; trade tape is from Binance WebSocket':''),tapeError:results[1].status==='rejected'?String(results[1].reason?.message||results[1].reason):''};
    if(window.__chart)window.__chart.draw();
   }catch(e){window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd:null,sellUsd:null,bidWalls:[],askWalls:[],footprint:[],cvd:[],error:e.message};if(window.__chart)window.__chart.draw()}
   finally{orderFlowBusy=false}
@@ -20732,7 +20744,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         onMsg = ev => {
           try {
             const m = JSON.parse(ev.data);
-            if (m && m.p && m.T) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q);
+            if (m && m.p && m.T) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q, m.m === true);
           } catch (e) {}
         };
       } else if (cfg.kind === 'goldApi') {
@@ -20742,7 +20754,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         onMsg = ev => {
           try {
             const m = JSON.parse(ev.data);
-            if (m.p) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q);
+            if (m.p) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q, m.m === true);
           } catch (e) {}
         };
       } else {
@@ -20864,7 +20876,14 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     },
 
     /* ---------- وصول صفقة ---------- */
-    onTick(sym, rawPrice, ts, size) {
+    onTick(sym, rawPrice, ts, size, buyerMaker) {
+      if (sym === 'xau' && Number(size) > 0 && Number.isFinite(Number(size))) {
+        const tape = this.goldTrades || (this.goldTrades = []);
+        const trade = { p: Number(rawPrice), q: Number(size), T: Number(ts) * 1000, m: buyerMaker === true };
+        const prev = tape[tape.length - 1];
+        if (!prev || prev.T !== trade.T || prev.p !== trade.p || prev.q !== trade.q || prev.m !== trade.m) tape.push(trade);
+        if (tape.length > 2000) tape.splice(0, tape.length - 2000);
+      }
       if (sym !== SYM || !chart || !chart.raw || !chart.raw.length) return;
       if (this.stale[sym]) return;
       if (!isFinite(rawPrice) || rawPrice <= 0) return;
@@ -25959,11 +25978,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    const pull=async url=>{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
    let results;
    if(isGold){
-    const snapshot=await pull('/api/orderflow?symbol='+encodeURIComponent(pair));
-    if(!snapshot||!snapshot.ok||snapshot.symbol!==pair)throw new Error(snapshot?.error||'Gold futures order-flow proxy returned invalid data');
+    const tape=(window.__LIVE?.goldTrades||[]).slice(-1000);
     results=[
-     {status:'fulfilled',value:{bids:(snapshot.book?.bids||[]).map(x=>[x.price,x.qty]),asks:(snapshot.book?.asks||[]).map(x=>[x.price,x.qty])}},
-     {status:'fulfilled',value:Array.isArray(snapshot.trades?.items)?snapshot.trades.items:[]}
+     {status:'fulfilled',value:null},
+     {status:'fulfilled',value:tape}
     ];
    }else{
     results=await Promise.allSettled([
@@ -25991,7 +26009,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    }
    const cvd=Array(bars.length).fill(NaN);let cumulative=0;
    for(let i=0;i<bars.length;i++){const d=footprint[i];if(d&&d.buy+d.sell>0)cumulative+=d.buy-d.sell;cvd[i]=cumulative}
-   window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd,sellUsd,buyCount,sellCount,bidWalls,askWalls,footprint,cvd,bookOk:!!book,tapeOk:Array.isArray(tape),bookError:results[0].status==='rejected'?String(results[0].reason?.message||results[0].reason):'',tapeError:results[1].status==='rejected'?String(results[1].reason?.message||results[1].reason):''};
+   window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd,sellUsd,buyCount,sellCount,bidWalls,askWalls,footprint,cvd,bookOk:!!book,tapeOk:Array.isArray(tape),bookError:results[0].status==='rejected'?String(results[0].reason?.message||results[0].reason):(isGold?'REST depth unavailable in this region; trade tape is from Binance WebSocket':''),tapeError:results[1].status==='rejected'?String(results[1].reason?.message||results[1].reason):''};
    if(window.__chart)window.__chart.draw();
   }catch(e){window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd:null,sellUsd:null,bidWalls:[],askWalls:[],footprint:[],cvd:[],error:e.message};if(window.__chart)window.__chart.draw()}
   finally{orderFlowBusy=false}
@@ -28515,7 +28533,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         onMsg = ev => {
           try {
             const m = JSON.parse(ev.data);
-            if (m && m.p && m.T) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q);
+            if (m && m.p && m.T) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q, m.m === true);
           } catch (e) {}
         };
       } else if (cfg.kind === 'goldApi') {
@@ -28525,7 +28543,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         onMsg = ev => {
           try {
             const m = JSON.parse(ev.data);
-            if (m.p) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q);
+            if (m.p) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q, m.m === true);
           } catch (e) {}
         };
       } else {
@@ -28647,7 +28665,14 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     },
 
     /* ---------- وصول صفقة ---------- */
-    onTick(sym, rawPrice, ts, size) {
+    onTick(sym, rawPrice, ts, size, buyerMaker) {
+      if (sym === 'xau' && Number(size) > 0 && Number.isFinite(Number(size))) {
+        const tape = this.goldTrades || (this.goldTrades = []);
+        const trade = { p: Number(rawPrice), q: Number(size), T: Number(ts) * 1000, m: buyerMaker === true };
+        const prev = tape[tape.length - 1];
+        if (!prev || prev.T !== trade.T || prev.p !== trade.p || prev.q !== trade.q || prev.m !== trade.m) tape.push(trade);
+        if (tape.length > 2000) tape.splice(0, tape.length - 2000);
+      }
       if (sym !== SYM || !chart || !chart.raw || !chart.raw.length) return;
       if (this.stale[sym]) return;
       if (!isFinite(rawPrice) || rawPrice <= 0) return;
@@ -33742,11 +33767,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    const pull=async url=>{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
    let results;
    if(isGold){
-    const snapshot=await pull('/api/orderflow?symbol='+encodeURIComponent(pair));
-    if(!snapshot||!snapshot.ok||snapshot.symbol!==pair)throw new Error(snapshot?.error||'Gold futures order-flow proxy returned invalid data');
+    const tape=(window.__LIVE?.goldTrades||[]).slice(-1000);
     results=[
-     {status:'fulfilled',value:{bids:(snapshot.book?.bids||[]).map(x=>[x.price,x.qty]),asks:(snapshot.book?.asks||[]).map(x=>[x.price,x.qty])}},
-     {status:'fulfilled',value:Array.isArray(snapshot.trades?.items)?snapshot.trades.items:[]}
+     {status:'fulfilled',value:null},
+     {status:'fulfilled',value:tape}
     ];
    }else{
     results=await Promise.allSettled([
@@ -33774,7 +33798,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    }
    const cvd=Array(bars.length).fill(NaN);let cumulative=0;
    for(let i=0;i<bars.length;i++){const d=footprint[i];if(d&&d.buy+d.sell>0)cumulative+=d.buy-d.sell;cvd[i]=cumulative}
-   window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd,sellUsd,buyCount,sellCount,bidWalls,askWalls,footprint,cvd,bookOk:!!book,tapeOk:Array.isArray(tape),bookError:results[0].status==='rejected'?String(results[0].reason?.message||results[0].reason):'',tapeError:results[1].status==='rejected'?String(results[1].reason?.message||results[1].reason):''};
+   window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd,sellUsd,buyCount,sellCount,bidWalls,askWalls,footprint,cvd,bookOk:!!book,tapeOk:Array.isArray(tape),bookError:results[0].status==='rejected'?String(results[0].reason?.message||results[0].reason):(isGold?'REST depth unavailable in this region; trade tape is from Binance WebSocket':''),tapeError:results[1].status==='rejected'?String(results[1].reason?.message||results[1].reason):''};
    if(window.__chart)window.__chart.draw();
   }catch(e){window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd:null,sellUsd:null,bidWalls:[],askWalls:[],footprint:[],cvd:[],error:e.message};if(window.__chart)window.__chart.draw()}
   finally{orderFlowBusy=false}
