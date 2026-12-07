@@ -122,12 +122,44 @@ function analyzeGold(rows, timeframe = '1h') {
   return {timeframe,candleCount:rows.length,lastCandleAt:c.time,price:c.close,signal:buy?'شراء':sell?'بيع':'انتظار',confidence:buy||sell?Math.round(50+Math.min(35,Math.abs(strength-50)*.7)):0,entry:buy||sell?+c.close.toFixed(2):null,stopLoss:buy?+(c.close-1.5*atr).toFixed(2):sell?+(c.close+1.5*atr).toFixed(2):null,takeProfit:buy?+(c.close+3*atr).toFixed(2):sell?+(c.close-3*atr).toFixed(2):null,indicators:{rsi14:+strength.toFixed(2),ema20:+e20.toFixed(2),ema50:+e50.toFixed(2),macd:+macd.toFixed(4),atr14:+atr.toFixed(2)},source:rows.source,rules:'EMA20/EMA50 + MACD + RSI؛ وقف 1.5×ATR وهدف 3×ATR. إشارة تعليمية وليست ضماناً.'};
 }
 async function goldSpotQuote() {
+  // Prefer the same provider used for the historical OHLC candles so the live
+  // quote and chart share one price basis. Gold API remains the last fallback.
+  const key = process.env.TWELVE_DATA_API_KEY;
+  if (key) {
+    try {
+      const params = new URLSearchParams({ symbol: 'XAU/USD', apikey: key });
+      const data = await fetchJson('https://api.twelvedata.com/quote?' + params.toString(), 4500);
+      const price = Number(data && (data.close || data.price));
+      if (data && data.status !== 'error' && Number.isFinite(price) && price > 0) {
+        return {
+          symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce',
+          source: 'Twelve Data XAU/USD', freshness: 'provider_quote',
+          fetchedAt: data.datetime || new Date().toISOString()
+        };
+      }
+    } catch (_) { /* continue with Yahoo Finance */ }
+  }
+  try {
+    const data = await fetchJson('https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?range=1d&interval=1m', 4500);
+    const chart = data && data.chart && data.chart.result && data.chart.result[0];
+    const quote = chart && chart.indicators && chart.indicators.quote && chart.indicators.quote[0];
+    const closes = quote && Array.isArray(quote.close) ? quote.close.filter(x => Number.isFinite(Number(x))) : [];
+    const price = Number(chart && chart.meta && chart.meta.regularMarketPrice || closes[closes.length - 1]);
+    if (Number.isFinite(price) && price > 0) {
+      const marketTime = chart.meta && chart.meta.regularMarketTime;
+      return {
+        symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce',
+        source: 'Yahoo Finance XAUUSD=X', freshness: 'market_snapshot',
+        fetchedAt: marketTime ? new Date(marketTime * 1000).toISOString() : new Date().toISOString()
+      };
+    }
+  } catch (_) { /* continue with the last-resort spot endpoint */ }
   const data = await fetchJson('https://api.gold-api.com/price/XAU', 4500);
   const price = Number(data && data.price);
-  if (!Number.isFinite(price) || price <= 0) throw new Error('Gold API returned an invalid XAU spot price');
+  if (!Number.isFinite(price) || price <= 0) throw new Error('No valid XAUUSD spot quote from Twelve Data, Yahoo Finance or Gold API');
   return {
     symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce',
-    source: 'Gold API', freshness: 'live_spot', fetchedAt: new Date().toISOString()
+    source: 'Gold API fallback', freshness: 'live_spot', fetchedAt: new Date().toISOString()
   };
 }
 async function goldQuote(interval = '1h') {
