@@ -24,6 +24,28 @@ async function fetchJson(url, timeoutMs) {
   const text = await fetchText(url, timeoutMs);
   return JSON.parse(text);
 }
+async function binanceGoldReference() {
+  // Binance lists PAXGUSDT (a tokenized-gold market), not broker XAUUSD spot.
+  // Keep it as an independent live reference; never relabel it as XAUUSD.
+  const data = await fetchJson('https://data-api.binance.vision/api/v3/ticker/price?symbol=PAXGUSDT', 2500);
+  const price = Number(data && data.price);
+  if (!Number.isFinite(price) || price <= 0) throw new Error('Binance PAXGUSDT returned an invalid price');
+  return {
+    symbol: 'PAXGUSDT', price, source: 'Binance Spot REST',
+    instrument: 'PAX Gold token · reference only',
+    fetchedAt: new Date().toISOString(), freshness: 'live_snapshot'
+  };
+}
+async function attachBinanceGoldReference(quote) {
+  try { quote.binanceReference = await binanceGoldReference(); }
+  catch (error) {
+    quote.binanceReference = {
+      symbol: 'PAXGUSDT', source: 'Binance Spot REST',
+      status: 'unavailable', error: String(error && error.message || error)
+    };
+  }
+  return quote;
+}
 async function cryptoQuotes() {
   const rows = await Promise.all(CRYPTO.map(async ([symbol, ticker]) => {
     const data = await fetchJson('https://data-api.binance.vision/api/v3/ticker/24hr?symbol=' + symbol);
@@ -232,7 +254,7 @@ async function goldQuote(interval = '1h') {
   // primary gold analysis wait for a second historical-provider request.
   return {
     symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce',
-    source: 'Gold API', freshness: 'spot_quote_only', fetchedAt: new Date().toISOString(),
+    source: 'Gold API XAU/USD spot', freshness: 'spot_quote_only', fetchedAt: new Date().toISOString(),\n    binanceReference: quoteResult.value.binanceReference || null,
     alignment,
     note: 'تبقى الشموع التاريخية الأصلية كما هي؛ يُحدّث السعر الحي الشمعة الحالية فقط، وتُحجب الإشارة إذا كانت الشموع قديمة.',
     candles, technical,
