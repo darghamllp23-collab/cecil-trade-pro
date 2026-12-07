@@ -10016,10 +10016,36 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   return out;
  }
  function liquidityFromBars(bars){
-  const b=bars[bars.length-1],prior=bars.slice(-31,-1),hi=Math.max(...prior.map(x=>x.h)),lo=Math.min(...prior.map(x=>x.l)),atr=atrAt(bars,bars.length-1),volAvg=prior.slice(-20).reduce((s,x)=>s+x.v,0)/Math.max(1,prior.slice(-20).length),sweepHigh=b.h>hi&&b.c<hi,sweepLow=b.l<lo&&b.c>lo,breakHigh=b.c>hi,breakLow=b.c<lo;
-  let ob='لم تُكتشف منطقة كتلة أوامر واضحة وفق هذا الفحص المبسط.';
-  for(let i=bars.length-3;i>=Math.max(2,bars.length-24);i--){const x=bars[i],n=bars[i+1];if(n.c>x.h&&n.c-n.o>atr*0.8&&x.c<x.o){ob='منطقة طلب محتملة: '+fmt(x.l,6)+' – '+fmt(x.h,6);break}if(n.c<x.l&&n.o-n.c>atr*0.8&&x.c>x.o){ob='منطقة عرض محتملة: '+fmt(x.l,6)+' – '+fmt(x.h,6);break}}
-  return {hi,lo,atr,volRatio:volAvg?b.v/volAvg:NaN,sweepHigh,sweepLow,breakHigh,breakLow,ob,price:b.c};
+  const last=bars.length-1,b=bars[last],atr=atrAt(bars,last),look=bars.slice(Math.max(0,last-60),last);
+  const hi=Math.max(...look.map(x=>x.h)),lo=Math.min(...look.map(x=>x.l));
+  const volWindow=look.slice(-20),volAvg=volWindow.reduce((sum,x)=>sum+x.v,0)/Math.max(1,volWindow.length);
+  const pivotHighs=[],pivotLows=[];
+  for(let i=Math.max(3,last-60);i<=last-3;i++){
+   let ph=true,pl=true;
+   for(let j=i-3;j<=i+3;j++){if(j===i)continue;if(bars[j].h>=bars[i].h)ph=false;if(bars[j].l<=bars[i].l)pl=false}
+   if(ph)pivotHighs.push({i,price:bars[i].h,t:bars[i].t});
+   if(pl)pivotLows.push({i,price:bars[i].l,t:bars[i].t});
+  }
+  const resistance=pivotHighs.length?pivotHighs[pivotHighs.length-1]:null;
+  const support=pivotLows.length?pivotLows[pivotLows.length-1]:null;
+  const recent=bars.slice(-5,-1);
+  const sweptHigh=recent.some((x,k)=>{const level=resistance?.price??hi;return x.h>level+atr*.03&&x.c<level});
+  const sweptLow=recent.some((x,k)=>{const level=support?.price??lo;return x.l<level-atr*.03&&x.c>level});
+  const sweepHigh=b.h>hi+atr*.03&&b.c<hi;
+  const sweepLow=b.l<lo-atr*.03&&b.c>lo;
+  const displacement=Math.abs(b.c-b.o)>=atr*.8;
+  const bullish=b.c>b.o&&displacement,bearish=b.c<b.o&&displacement;
+  const fvgUp=last>=2&&bars[last-2].h< b.l, fvgDown=last>=2&&bars[last-2].l>b.h;
+  const bosUp=!!resistance&&b.c>resistance.price,bosDown=!!support&&b.c<support.price;
+  let demand=null,supply=null;
+  for(let i=last-2;i>=Math.max(2,last-24);i--){const x=bars[i],n=bars[i+1];
+   if(!demand&&x.c<x.o&&n.c>x.h&&n.c-n.o>atr*.7)demand={low:x.l,high:x.h};
+   if(!supply&&x.c>x.o&&n.c<x.l&&n.o-n.c>atr*.7)supply={low:x.l,high:x.h};
+  }
+  const buySweep=sweepLow||sweptLow,sellSweep=sweepHigh||sweptHigh;
+  const setup=buySweep&&bullish?'BUY':sellSweep&&bearish?'SELL':'WAIT';
+  const zone=setup==='BUY'?{low:b.l,high:Math.min(b.o,b.c)+atr*.25}:setup==='SELL'?{low:Math.max(b.o,b.c)-atr*.25,high:b.h}:null;
+  return {hi,lo,atr,volRatio:volAvg?b.v/volAvg:NaN,sweepHigh,sweepLow,sweptHigh,sweptLow,bosUp,bosDown,displacement,bullish,bearish,fvgUp,fvgDown,resistance,support,demand,supply,setup,zone,price:b.c};
  }
  async function runLiquidity(){
   const sym=currentSym();if(!COINS.includes(sym))throw new Error('اختر أصلاً مدعوماً');$('satiLiqStatus').textContent='قراءة الشموع ودفتر الأوامر…';const tf=currentTf(),bars=await getBars(sym,tf,true),lq=liquidityFromBars(bars);let book=null,bookErr='';
@@ -10028,7 +10054,21 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   let bid=0,ask=0,rows=[];if(book){bid=book.bids.reduce((s,x)=>s+(+x[0])*(+x[1]),0);ask=book.asks.reduce((s,x)=>s+(+x[0])*(+x[1]),0);for(const [side,arr] of [['شراء',book.bids.slice(0,5)],['بيع',book.asks.slice(0,5)]])for(const x of arr)rows.push({side,price:+x[0],qty:+x[1],value:(+x[0])*(+x[1])})}
   const imbalance=bid+ask?(bid-ask)/(bid+ask)*100:NaN;
   $('satiLiqMetrics').innerHTML=[['قيمة أوامر الشراء',book?fmt(bid,0)+' USDT':'غير متاح'],['قيمة أوامر البيع',book?fmt(ask,0)+' USDT':'غير متاح'],['فرق عمق الدفتر',book?fmt(imbalance,1)+'%':'غير متاح'],['مقاومة نطاق الشموع',fmt(lq.hi,6)],['دعم نطاق الشموع',fmt(lq.lo,6)],['حجم آخر شمعة',fmt(lq.volRatio,2)+'x متوسط']].map(x=>'<div class="sati-card"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('');
-  let findings=[];if(lq.sweepHigh)findings.push('سحب سيولة محتمل أعلى القمة ثم إغلاق أسفلها.');if(lq.sweepLow)findings.push('سحب سيولة محتمل أسفل القاع ثم إغلاق فوقه.');if(lq.breakHigh)findings.push('إغلاق اختراقي أعلى قمة النطاق؛ يحتاج متابعة الثبات.');if(lq.breakLow)findings.push('إغلاق هابط أسفل قاع النطاق؛ يحتاج متابعة الثبات.');if(!findings.length)findings.push('لم يظهر سحب سيولة أو اختراق مؤكد في آخر شمعة مغلقة.');if(lq.volRatio>1.5)findings.push('الحجم أعلى من المتوسط بنحو '+fmt(lq.volRatio,2)+' مرة.');findings.push(lq.ob);
+  let findings=[];
+  if(lq.sweepHigh||lq.sweptHigh)findings.push('سحب سيولة بيعي محتمل: السعر تجاوز قمة مرجعية ثم عاد وأغلق أسفلها.');
+  if(lq.sweepLow||lq.sweptLow)findings.push('سحب سيولة شرائي محتمل: السعر كسر قاعاً مرجعياً ثم عاد وأغلق فوقه.');
+  if(lq.resistance)findings.push('آخر قمة محورية مؤكدة: '+fmt(lq.resistance.price,6));
+  if(lq.support)findings.push('آخر قاع محوري مؤكد: '+fmt(lq.support.price,6));
+  if(lq.bosUp)findings.push('كسر هيكل صاعد بإغلاق فوق آخر قمة محورية.');
+  if(lq.bosDown)findings.push('كسر هيكل هابط بإغلاق تحت آخر قاع محوري.');
+  if(lq.fvgUp)findings.push('فجوة قيمة عادلة صاعدة محتملة بين '+fmt(bars[bars.length-3].h,6)+' و'+fmt(bars[bars.length-1].l,6));
+  if(lq.fvgDown)findings.push('فجوة قيمة عادلة هابطة محتملة بين '+fmt(bars[bars.length-1].h,6)+' و'+fmt(bars[bars.length-3].l,6));
+  if(lq.demand)findings.push('منطقة طلب محتملة: '+fmt(lq.demand.low,6)+' – '+fmt(lq.demand.high,6));
+  if(lq.supply)findings.push('منطقة عرض محتملة: '+fmt(lq.supply.low,6)+' – '+fmt(lq.supply.high,6));
+  if(lq.zone)findings.push('منطقة دخول مراقبة '+lq.setup+': '+fmt(lq.zone.low,6)+' – '+fmt(lq.zone.high,6));
+  else findings.push('لا توجد حالياً إشارة سحب سيولة يتبعها اندفاع سعري؛ الانتظار أفضل من مطاردة السعر.');
+  if(lq.volRatio>1.5&&lastAnalysisSym!=='xau')findings.push('حجم التداول أعلى من المتوسط بنحو '+fmt(lq.volRatio,2)+' مرة.');
+  if(!findings.length)findings.push('لا توجد بنية سعرية مكتملة حالياً.');
   $('satiLiqFindings').innerHTML=findings.map(x=>'<div class="sati-kv"><span>'+esc(x)+'</span></div>').join('');$('satiBookBody').innerHTML=rows.length?rows.map(x=>'<tr><td>'+x.side+'</td><td>'+fmt(x.price,6)+'</td><td>'+fmt(x.qty,5)+'</td><td>'+fmt(x.value,2)+'</td></tr>').join(''):'<tr><td colspan="4">دفتر الأوامر غير متاح: '+esc(bookErr)+'</td></tr>';$('satiLiqStatus').textContent=book?'دفتر أوامر Binance العام · لقطة حديثة · مستويات الشموع من '+tf:'فشل تحميل دفتر الأوامر ('+bookErr+'). تحليل الشموع نجح.';
  }
  function getRiskPlan(side){
@@ -10072,6 +10112,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    await runMTF();
    const mtf=lastMTFConsensus;
    if(!mtf||!mtf.complete||mtf.signal==='NEUTRAL'||mtf.signal!==a.signal){$('satiAutoTradeStatus').textContent='تم منع الدخول: اتجاه 1h و4h واليومي لا يؤكد إشارة الفريم الحالي. ينتظر توافقاً كاملاً.';return}
+   const structure=liquidityFromBars(lastBars);
+   if(structure.setup!==a.signal){$('satiAutoTradeStatus').textContent='تم منع الدخول: لا يوجد سحب سيولة مع شمعة اندفاع تؤكد '+a.signal+'؛ الساطي ينتظر منطقة أنظف.';return}
    if(autoLastBar[sym]===a.bar){$('satiAutoTradeStatus').textContent='تمت معالجة إشارة هذه الشمعة سابقاً؛ ينتظر شمعة مغلقة جديدة.';return}
    autoLastBar[sym]=a.bar;
    if(trades.some(t=>t.sym===sym&&t.status==='OPEN')){$('satiAutoTradeStatus').textContent='توجد صفقة مفتوحة على '+sym.toUpperCase()+'؛ تتم إدارتها دون تكرار الدخول.';return}
