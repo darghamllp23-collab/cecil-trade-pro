@@ -131,7 +131,7 @@
       ageMs: ageMs,
       eventCount: eventCount,
       subscribers: subscribers.size,
-      transport: symbol === 'xau' ? 'Gold spot quote poller' :
+      transport: symbol === 'xau' ? (live && live.wsOk ? 'Binance USD-M TradFi WebSocket' : 'Gold API spot fallback') :
         (live && live.wsOk ? 'Existing exchange WebSocket' : 'Existing quote fallback')
     };
   }
@@ -223,7 +223,7 @@
           channel: normalized === 'xau' ? 'quote' : 'price',
           freshness: 'live',
           source: normalized === 'xau'
-            ? 'Gold API spot quote · existing fast poller'
+            ? (this.wsOk ? 'Binance USD-M TradFi XAUUSDT WebSocket' : 'Gold API spot quote fallback')
             : (this.wsOk ? 'Existing exchange stream' : 'Existing exchange quote fallback')
         });
       }
