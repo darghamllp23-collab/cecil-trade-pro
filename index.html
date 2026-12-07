@@ -5156,15 +5156,9 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       let url, onOpen = null, onMsg;
 
       if (sym === 'xau') {
-        // Binance USD-M TradFi perpetual XAUUSDT: real exchange trades over the market WebSocket.
-        // The existing XAUUSD spot quote poller remains only as a fallback.
-        url = 'wss://fstream.binance.com/market/ws/xauusdt@aggTrade';
-        onMsg = ev => {
-          try {
-            const m = JSON.parse(ev.data);
-            if (m && m.p && m.T) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q);
-          } catch (e) {}
-        };
+        // XAUUSD is spot gold, not Binance's XAUUSDT TradFi perpetual contract.
+        // Keep the original fast spot-quote polling path as the authoritative feed.
+        url = null;
       } else if (cfg.kind === 'goldApi') {
         url = null;
       } else if (cfg.kind === 'binance') {
@@ -5216,8 +5210,8 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
         };
       } catch (e) { this.wsOk = false; }
 
-      // Keep the existing fast quote fallback. The XAU chart is driven by
-      // Binance Futures WebSocket trades whenever that connection is healthy.
+      // All XAUUSD chart ticks come from the spot quote endpoint below.
+      // Exchange WebSockets remain enabled for crypto pairs.
       this.poll = setInterval(async () => {
         if (document.hidden) return;
         if (Date.now() - this.lastTick < 700 || this._pb) return;
