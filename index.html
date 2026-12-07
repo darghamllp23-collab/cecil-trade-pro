@@ -4613,8 +4613,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       brand: 'XAUUSD Terminal', sub: 'Gold Charting', wm: 'XAUUSD \u00b7 GOLD',
       // المصدر الأساسي: Binance PAXG (ذهب مرمّز عالي السيولة، نفس مصدر البتكوين الموثوق)
       // المصدر الاحتياطي: OKX XAUT
-      live: { kind: 'binance', symbol: 'PAXGUSDT', spot: true, fallback: { kind: 'okx', inst: 'XAUT-USDT' },
-              more: [{ kind: 'kraken', pair: 'PAXGUSD' }, { kind: 'kucoin', symbol: 'XAUT-USDT' }, { kind: 'gate', pair: 'PAXG_USDT' }] },
+      live: { kind: 'goldApi', spot: true }, // XAUUSD spot + native gold candles; never substitute tokenized PAXG/XAUT
       title: 'XAUUSD Terminal \u2014 \u0634\u0627\u0631\u062a \u0627\u0644\u0630\u0647\u0628'
     },
     btc: {
@@ -4988,10 +4987,29 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
 
     _src(sym) {
       const c = SYMBOLS[sym].live;
+      if (sym === 'xau' || c.kind === 'goldApi') return [c];
       return [c, c.fallback].concat(c.more || []).filter(Boolean);
     },
 
+    async _goldApiCandles(tf, limit) {
+      const d = await jget('/api/market?action=gold&interval=' + encodeURIComponent(tf), 15000);
+      if (!d || !d.ok || !d.data || !Array.isArray(d.data.ohlc)) throw new Error(d && d.error || 'Gold API candles unavailable');
+      const rows = d.data.ohlc.map(k => ({ t: Math.floor(Date.parse(k.time) / 1000), o: +k.open, h: +k.high, l: +k.low, c: +k.close, v: 0 }))
+        .filter(k => Number.isFinite(k.t) && [k.o,k.h,k.l,k.c].every(Number.isFinite) && k.l > 0 && k.h >= k.l)
+        .sort((a,b) => a.t-b.t);
+      if (rows.length < Math.min(30, limit)) throw new Error('Gold API returned too few valid XAUUSD candles: ' + rows.length);
+      return rows.slice(-limit);
+    },
+
+    async _goldApiPrice() {
+      const d = await jget('/api/market?action=gold', 10000);
+      const p = +(d && d.data && d.data.price);
+      if (!d || !d.ok || !Number.isFinite(p) || p <= 0) throw new Error('Live XAUUSD spot quote unavailable');
+      return p;
+    },
+
     _candlesFrom(src, tf, limit) {
+      if (src.kind === 'goldApi') return this._goldApiCandles(tf, limit);
       return src.kind === 'binance' ? this._binance(src, tf, limit)
         : src.kind === 'okx' ? this._okx(src, tf, limit)
         : src.kind === 'kraken' ? this._kraken(src, tf, limit)
@@ -5031,7 +5049,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       if (hit && !force && Date.now() - hit.at < 12000) return hit.pack;
       const candles = await this.fetchCandles(sym, tf, 1000);
       if (!candles.length) throw new Error('لا توجد شموع');
-      if (!this.offset[sym]) await this.calibrate(sym, candles);
+      if (sym !== 'xau' && !this.offset[sym]) await this.calibrate(sym, candles);
       const off = this.offset[sym] || 0;
       // الصيغة المتوقعة في loadTF: [t, o, h, l, c, v]
       const pack = {
@@ -5114,6 +5132,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       }
 
       try {
+        if (!url) throw new Error('No trade websocket for spot gold; polling quote API instead');
         const ws = new WebSocket(url);
         this.ws = ws;
         ws.onopen = () => { this.wsOk = true; if (onOpen) onOpen(); renderLiveBadge(); };
@@ -5138,7 +5157,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
           if (p != null) this.onTick(sym, p, Math.floor(Date.now() / 1000), 0);
         } catch (e) {}
         this._pb = false;
-      }, 350);
+      }, sym === 'xau' ? 5000 : 350);
     },
 
     stopStream() {
@@ -5180,6 +5199,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
     },
 
     async fetchPrice(sym) {
+      if (sym === 'xau') return this._goldApiPrice();
       const list = this._src(sym), start = this.good[sym] || 0;
       const one = src => src.kind === 'binance' ? this._binancePrice(src)
         : src.kind === 'okx' ? this._okxPrice(src)
