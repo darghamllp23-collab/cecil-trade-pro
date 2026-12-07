@@ -5155,8 +5155,17 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       const cfg = SYMBOLS[sym].live;
       let url, onOpen = null, onMsg;
 
-      if (cfg.kind === 'goldApi') {
-        // Spot gold has no centralized exchange trade websocket; use the official quote poller below.
+      if (sym === 'xau') {
+        // Binance USD-M TradFi perpetual XAUUSDT: real exchange trades over the market WebSocket.
+        // The existing XAUUSD spot quote poller remains only as a fallback.
+        url = 'wss://fstream.binance.com/market/ws/xauusdt@aggTrade';
+        onMsg = ev => {
+          try {
+            const m = JSON.parse(ev.data);
+            if (m && m.p && m.T) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q);
+          } catch (e) {}
+        };
+      } else if (cfg.kind === 'goldApi') {
         url = null;
       } else if (cfg.kind === 'binance') {
         url = 'wss://data-stream.binance.vision/ws/' + cfg.symbol.toLowerCase() + '@trade';
@@ -5189,20 +5198,26 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
         if (!url) throw new Error('No trade websocket for spot gold; polling quote API instead');
         const ws = new WebSocket(url);
         this.ws = ws;
-        ws.onopen = () => { this.wsOk = true; if (onOpen) onOpen(); renderLiveBadge(); };
+        ws.onopen = () => {
+          this.wsOk = true;
+          if (sym === 'xau') this.srcName.xau = 'Binance USD-M TradFi XAUUSDT WebSocket';
+          if (onOpen) onOpen();
+          renderLiveBadge();
+        };
         ws.onmessage = onMsg;
         ws.onerror = () => {};
         ws.onclose = () => {
           if (this.ws !== ws) return;
           this.wsOk = false;
+          if (sym === 'xau') this.srcName.xau = 'Gold API spot quote fallback';
           if (this.ping) { clearInterval(this.ping); this.ping = null; }
           renderLiveBadge();
           this.retry = setTimeout(() => { if (SYM === sym) this.startStream(); }, 1500);
         };
       } catch (e) { this.wsOk = false; }
 
-      // Keep the existing fast fallback cadence. Gold uses its own spot
-      // provider, while all accepted updates enter the same onTick/chart path.
+      // Keep the existing fast quote fallback. The XAU chart is driven by
+      // Binance Futures WebSocket trades whenever that connection is healthy.
       this.poll = setInterval(async () => {
         if (document.hidden) return;
         if (Date.now() - this.lastTick < 700 || this._pb) return;
