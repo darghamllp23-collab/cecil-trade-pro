@@ -175,20 +175,40 @@ async function goldQuote(interval = '1h') {
   if (!Number.isFinite(price) || price <= 0) throw new Error('Gold API returned an invalid XAU price');
 
   let technical = null, candles = { status: 'unavailable' }, rows = [];
-  let alignment = { status: 'unavailable', offset: 0, reference: 'Gold API spot' };
+  let alignment = { status: 'unavailable', offset: 0, reference: 'live XAUUSD quote' };
   if (candleResult.status === 'fulfilled') {
     rows = candleResult.value;
+    const secondsByInterval = { '1m': 60, '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400, '1d': 86400 };
+    const barSeconds = secondsByInterval[interval] || 3600;
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const currentBucket = Math.floor(nowSeconds / barSeconds) * barSeconds;
     const last = rows[rows.length - 1];
-    const gap = last && last.close > 0 ? (price - last.close) / last.close : NaN;
-    // Never shift historical OHLC bars to force a match with a separate live quote.
-    // Preserve provider-native candle prices; withhold analysis if quote/candle bases diverge.
-    if (Number.isFinite(gap) && Math.abs(gap) <= 0.005) {
-      alignment = { status: 'native_match', offset: 0, reference: 'Gold API spot', gapPct: +(gap * 100).toFixed(4) };
+    const lastTime = last ? Math.floor(Date.parse(last.time) / 1000) : NaN;
+    const lastBucket = Number.isFinite(lastTime) ? Math.floor(lastTime / barSeconds) * barSeconds : NaN;
+
+    // Keep every completed historical candle untouched. Apply the live quote only
+    // to the currently forming bar, or append the immediately following bar.
+    if (last && Number.isFinite(lastBucket) && currentBucket >= lastBucket && currentBucket - lastBucket <= barSeconds * 2) {
+      if (currentBucket === lastBucket) {
+        last.high = Math.max(last.high, price);
+        last.low = Math.min(last.low, price);
+        last.close = price;
+      } else {
+        rows.push({
+          time: new Date(currentBucket * 1000).toISOString(),
+          open: last.close,
+          high: Math.max(last.close, price),
+          low: Math.min(last.close, price),
+          close: price
+        });
+      }
+      rows.source = (rows.source || 'XAUUSD historical candles') + ' · live spot updated current bar';
+      alignment = { status: 'current_bar_updated', offset: 0, reference: 'live XAUUSD quote', lastBarAgeSeconds: nowSeconds - currentBucket };
       technical = analyzeGold(rows, interval);
       candles = { status: 'ok', source: technical.source, timeframe: technical.timeframe, count: technical.candleCount, lastCandleAt: technical.lastCandleAt };
     } else {
-      alignment = { status: 'price_gap', offset: null, reference: 'Gold API spot', gapPct: Number.isFinite(gap) ? +(gap * 100).toFixed(3) : null };
-      candles = { status: 'price_gap', error: 'Live XAUUSD quote does not match native historical candles; analysis withheld to prevent false signals.' };
+      alignment = { status: 'stale_candles', offset: null, reference: 'live XAUUSD quote', lastBarAgeSeconds: Number.isFinite(lastBucket) ? nowSeconds - lastBucket : null };
+      candles = { status: 'stale_candles', error: 'Historical XAUUSD candles are too old to merge with the live quote; analysis withheld.' };
     }
   } else {
     candles = { status: 'unavailable', error: String(candleResult.reason && candleResult.reason.message || candleResult.reason) };
@@ -200,7 +220,7 @@ async function goldQuote(interval = '1h') {
     symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce',
     source: 'Gold API', freshness: 'spot_quote_only', fetchedAt: new Date().toISOString(),
     alignment,
-    note: 'تمت مواءمة الشموع التاريخية مع سعر الذهب المرجعي قبل التحليل عند تقارب المصدرين؛ تُحجب الإشارة عند وجود فجوة سعرية كبيرة.',
+    note: 'تبقى الشموع التاريخية الأصلية كما هي؛ يُحدّث السعر الحي الشمعة الحالية فقط، وتُحجب الإشارة إذا كانت الشموع قديمة.',
     candles, technical,
     ohlc: rows.map(x => ({ time: x.time, open: x.open, high: x.high, low: x.low, close: x.close, volume: 0 })),
     ohlcDaily: []
