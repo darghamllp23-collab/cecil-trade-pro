@@ -5002,7 +5002,8 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
     },
 
     async _goldApiPrice() {
-      const d = await jget('/api/market?action=gold', 10000);
+      // Fetch the spot quote only; historical candles are loaded separately.
+      const d = await jget('/api/market?action=gold-price', 5000);
       const p = +(d && d.data && d.data.price);
       if (!d || !d.ok || !Number.isFinite(p) || p <= 0) throw new Error('Live XAUUSD spot quote unavailable');
       return p;
@@ -5160,7 +5161,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
           if (p != null) this.onTick(sym, p, Math.floor(Date.now() / 1000), 0);
         } catch (e) {}
         this._pb = false;
-      }, sym === 'xau' ? 5000 : 350);
+      }, sym === 'xau' ? 2000 : 350);
     },
 
     stopStream() {
