@@ -148,22 +148,15 @@ async function goldQuote(interval = '1h') {
     rows = candleResult.value;
     const last = rows[rows.length - 1];
     const gap = last && last.close > 0 ? (price - last.close) / last.close : NaN;
-    if (Number.isFinite(gap) && Math.abs(gap) <= 0.06) {
-      const offset = price - last.close;
-      rows = rows.map(x => ({
-        ...x,
-        open: +(x.open + offset).toFixed(4),
-        high: +(x.high + offset).toFixed(4),
-        low: +(x.low + offset).toFixed(4),
-        close: +(x.close + offset).toFixed(4)
-      }));
-      rows.source = (rows.source || 'XAUUSD historical candles') + ' · spot-aligned';
-      alignment = { status: 'aligned', offset: +offset.toFixed(4), reference: 'Gold API spot' };
+    // Never shift historical OHLC bars to force a match with a separate live quote.
+    // Preserve provider-native candle prices; withhold analysis if quote/candle bases diverge.
+    if (Number.isFinite(gap) && Math.abs(gap) <= 0.005) {
+      alignment = { status: 'native_match', offset: 0, reference: 'Gold API spot', gapPct: +(gap * 100).toFixed(4) };
       technical = analyzeGold(rows, interval);
       candles = { status: 'ok', source: technical.source, timeframe: technical.timeframe, count: technical.candleCount, lastCandleAt: technical.lastCandleAt };
     } else {
       alignment = { status: 'price_gap', offset: null, reference: 'Gold API spot', gapPct: Number.isFinite(gap) ? +(gap * 100).toFixed(3) : null };
-      candles = { status: 'price_gap', error: 'Historical XAUUSD candles differ from the live spot quote by more than 6%; signals withheld.' };
+      candles = { status: 'price_gap', error: 'Live XAUUSD quote does not match native historical candles; analysis withheld to prevent false signals.' };
     }
   } else {
     candles = { status: 'unavailable', error: String(candleResult.reason && candleResult.reason.message || candleResult.reason) };
