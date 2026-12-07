@@ -47,8 +47,9 @@ function rsi(values, period=14) {
   return down===0?100:100-100/(1+up/down);
 }
 async function goldCandles(interval = '1h') {
-  const intervalName = interval === '1d' ? '1d' : '1h';
-  const range = intervalName === '1d' ? '1y' : '3mo';
+  const allowed = ['1m','5m','15m','30m','1h','4h','1d'];
+  const intervalName = allowed.includes(interval) ? interval : '1h';
+  const range = intervalName === '1m' ? '7d' : ['5m','15m','30m'].includes(intervalName) ? '60d' : intervalName === '1d' ? '2y' : '1y';
   const key = process.env.TWELVE_DATA_API_KEY;
   if (key) {
     try {
@@ -99,13 +100,13 @@ function analyzeGold(rows) {
   const sell=c.close<e20&&e20<e50&&macd<0&&strength<50;
   return {timeframe:'1h',candleCount:rows.length,lastCandleAt:c.time,price:c.close,signal:buy?'شراء':sell?'بيع':'انتظار',confidence:buy||sell?Math.round(50+Math.min(35,Math.abs(strength-50)*.7)):0,entry:buy||sell?+c.close.toFixed(2):null,stopLoss:buy?+(c.close-1.5*atr).toFixed(2):sell?+(c.close+1.5*atr).toFixed(2):null,takeProfit:buy?+(c.close+3*atr).toFixed(2):sell?+(c.close-3*atr).toFixed(2):null,indicators:{rsi14:+strength.toFixed(2),ema20:+e20.toFixed(2),ema50:+e50.toFixed(2),macd:+macd.toFixed(4),atr14:+atr.toFixed(2)},source:rows.source,rules:'EMA20/EMA50 + MACD + RSI؛ وقف 1.5×ATR وهدف 3×ATR. إشارة تعليمية وليست ضماناً.'};
 }
-async function goldQuote() {
+async function goldQuote(interval = '1h') {
   const data=await fetchJson('https://api.gold-api.com/price/XAU');
   const price=Number(data.price);
   if(!Number.isFinite(price)||price<=0) throw new Error('Gold API returned an invalid XAU price');
   let technical=null, candles={status:'unavailable'}, rows=[], dailyRows=[];
   try{
-    rows=await goldCandles('1h');
+    rows=await goldCandles(interval);
     technical=analyzeGold(rows);
     candles={status:'ok',source:technical.source,timeframe:technical.timeframe,count:technical.candleCount,lastCandleAt:technical.lastCandleAt};
   }catch(e){candles={status:'unavailable',error:String(e&&e.message||e)};}
@@ -161,7 +162,8 @@ module.exports = async function handler(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return res.status(405).json({ error: 'Method not allowed' }); }
   const action = String(req.query && req.query.action || 'all').toLowerCase();
-  const jobs = { crypto: cryptoQuotes, gold: goldQuote, forex: forexReference, stocks: stockSnapshots };
+  const interval = String(req.query && req.query.interval || '1h').toLowerCase();
+  const jobs = { crypto: cryptoQuotes, gold: () => goldQuote(interval), forex: forexReference, stocks: stockSnapshots };
   if (action === 'health') return res.status(200).json({ ok: true, service: 'cecil-market-api', version: '1.0.0', providers: Object.keys(jobs), timestamp: new Date().toISOString() });
   if (action !== 'all' && !jobs[action]) return res.status(400).json({ error: 'Unsupported action', supported: ['all', ...Object.keys(jobs), 'health'] });
   if (action !== 'all') {
