@@ -9935,7 +9935,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  const now=()=>Date.now();
  let account=read(KEYS.account,{balance:10000,initial:10000});
  let journal=read(KEYS.journal,[]),trades=read(KEYS.trades,[]),lastAnalysis=null,lastBars=null,lastAnalysisSym=null,lastAnalysisTf=null;
- let autoTimer=null, scanning=false, autoTradeTimer=null, autoTradeBusy=false, monitorTimer=null, autoLastBar={};
+ let autoTimer=null, scanning=false, autoTradeTimer=null, autoTradeBusy=false, monitorTimer=null, autoLastBar={}, lastMTFConsensus=null;
  function live(){return window.__LIVE||null}
  function currentSym(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.sym||l?.sym;return v==='btc'?'btc':(COINS.includes(v)?v:(v||'btc'))}
  function currentTf(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.tf||l?.tf;const sym=currentSym();return sym==='xau'&&['4h','1d'].includes(v)?v:sym==='xau'?'1h':(SEC[v]?v:'15m')}
@@ -9996,10 +9996,24 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   setTop('جارٍ تحديث الشموع…');const bars=await getBars(sym,tf,true);const a=analyze(bars,tf);lastBars=bars;renderMain(a,sym,tf);setTop('البيانات محدثة',true);await checkPaperExits(sym,bars,tf);renderAccount();return a;
  }
  async function runMTF(){
-  const sym=currentSym();if(!COINS.includes(sym))throw new Error('اختر أصلاً مدعوماً للتحليل متعدد الفريمات');$('satiMTFStatus').textContent='يتم تحميل الفريمات من السوق…';$('satiMTFBody').innerHTML='';const out=[];
-  for(const tf of (sym==='xau'?['1h','4h','1d']:TFS)){try{const b=await getBars(sym,tf,true),a=analyze(b,tf);out.push(a);$('satiMTFBody').insertAdjacentHTML('beforeend','<tr><td>'+tf+'</td><td>'+fmt(a.last,6)+'</td><td>'+fmt(a.e20,5)+' / '+fmt(a.e50,5)+'</td><td>'+fmt(a.rsi,1)+'</td><td class="'+(a.signal==='BUY'?'sati-up':a.signal==='SELL'?'sati-down':'sati-warn')+'">'+a.signal+'</td><td>'+a.count+'</td></tr>')}catch(e){$('satiMTFBody').insertAdjacentHTML('beforeend','<tr><td>'+tf+'</td><td colspan="5" class="sati-warn">'+esc(e.message)+'</td></tr>')}}
+  const sym=currentSym();if(!COINS.includes(sym))throw new Error('اختر أصلاً مدعوماً للتحليل متعدد الفريمات');
+  $('satiMTFStatus').textContent='يتم تحميل الفريمات من المصدر نفسه…';$('satiMTFBody').innerHTML='';$('satiMTFSummary').textContent='بانتظار اكتمال الفريمات.';
+  const frames=sym==='xau'?['1h','4h','1d']:['5m','15m','1h','4h','1d'],out=[],errors=[];
+  for(const tf of frames){
+   try{
+    const bars=await getBars(sym,tf,true),a=analyze(bars,tf);out.push(a);
+    $('satiMTFBody').insertAdjacentHTML('beforeend','<tr><td>'+tf+'</td><td>'+fmt(a.last,6)+'</td><td>'+fmt(a.e20,5)+' / '+fmt(a.e50,5)+'</td><td>'+fmt(a.rsi,1)+'</td><td class="'+(a.signal==='BUY'?'sati-up':a.signal==='SELL'?'sati-down':'sati-warn')+'">'+a.signal+'</td><td>'+a.count+'</td></tr>');
+   }catch(e){errors.push(tf+': '+e.message);$('satiMTFBody').insertAdjacentHTML('beforeend','<tr><td>'+tf+'</td><td colspan="5" class="sati-warn">'+esc(e.message)+'</td></tr>')}
+  }
+  const core=['1h','4h','1d'].map(tf=>out.find(x=>x.tf===tf));
+  const complete=core.every(Boolean),same=complete&&core.every(x=>x.signal===core[0].signal&&x.signal!=='NEUTRAL');
+  const signal=same?core[0].signal:'NEUTRAL';
+  lastMTFConsensus={sym,signal,complete,frames:core.filter(Boolean),checkedAt:now()};
   const buy=out.filter(x=>x.signal==='BUY').length,sell=out.filter(x=>x.signal==='SELL').length;
-  $('satiMTFStatus').textContent='اكتمل التحليل: '+out.length+' من '+TFS.length+' فريمات.';$('satiMTFSummary').textContent='ملخص الاتجاه: '+buy+' صاعد، '+sell+' هابط، '+(out.length-buy-sell)+' محايد. '+(buy>=4?'توافق صاعد في أغلب الفريمات.':sell>=4?'توافق هابط في أغلب الفريمات.':'الاتجاهات متعارضة أو غير حاسمة؛ تجنب فرض صفقة.');return out;
+  const why=!complete?'لم تكتمل بيانات فريمات 1h و4h و1d؛ لا يسمح بفتح صفقة آلية.':same?'توافق كامل بين الساعة و4 ساعات واليومي؛ الاتجاه '+(signal==='BUY'?'صاعد':'هابط')+'.':'لا يوجد توافق كامل بين الساعة و4 ساعات واليومي؛ القرار انتظار دون دخول.';
+  $('satiMTFStatus').textContent='اكتمل '+out.length+' من '+frames.length+' فريمات'+(errors.length?' · توجد مصادر غير متاحة':'')+'.';
+  $('satiMTFSummary').textContent='التوافق: '+buy+' صاعد، '+sell+' هابط، '+(out.length-buy-sell)+' محايد. '+why;
+  return out;
  }
  function liquidityFromBars(bars){
   const b=bars[bars.length-1],prior=bars.slice(-31,-1),hi=Math.max(...prior.map(x=>x.h)),lo=Math.min(...prior.map(x=>x.l)),atr=atrAt(bars,bars.length-1),volAvg=prior.slice(-20).reduce((s,x)=>s+x.v,0)/Math.max(1,prior.slice(-20).length),sweepHigh=b.h>hi&&b.c<hi,sweepLow=b.l<lo&&b.c>lo,breakHigh=b.c>hi,breakLow=b.c<lo;
@@ -10054,11 +10068,14 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   if(autoTradeBusy)return;autoTradeBusy=true;
   try{
    const a=await refreshAI(),sym=lastAnalysisSym;
-   if(!a||a.signal==='NEUTRAL'){$('satiAutoTradeStatus').textContent='لا توجد إشارة مؤكدة حالياً؛ لن يفتح الساطي صفقة.';return}
+   if(!a||a.signal==='NEUTRAL'){$('satiAutoTradeStatus').textContent='إشارة الفريم الحالي غير مؤكدة؛ لن يفتح الساطي صفقة.';return}
+   await runMTF();
+   const mtf=lastMTFConsensus;
+   if(!mtf||!mtf.complete||mtf.signal==='NEUTRAL'||mtf.signal!==a.signal){$('satiAutoTradeStatus').textContent='تم منع الدخول: اتجاه 1h و4h واليومي لا يؤكد إشارة الفريم الحالي. ينتظر توافقاً كاملاً.';return}
    if(autoLastBar[sym]===a.bar){$('satiAutoTradeStatus').textContent='تمت معالجة إشارة هذه الشمعة سابقاً؛ ينتظر شمعة مغلقة جديدة.';return}
    autoLastBar[sym]=a.bar;
    if(trades.some(t=>t.sym===sym&&t.status==='OPEN')){$('satiAutoTradeStatus').textContent='توجد صفقة مفتوحة على '+sym.toUpperCase()+'؛ تتم إدارتها دون تكرار الدخول.';return}
-   openPaper(a.signal);$('satiAutoTradeStatus').textContent='فتح الساطي صفقة '+a.signal+' تجريبية على '+sym.toUpperCase()+' وفق آخر شمعة مغلقة.';
+   openPaper(a.signal);$('satiAutoTradeStatus').textContent='توافق 1h و4h واليومي. فتح الساطي صفقة '+a.signal+' تجريبية على '+sym.toUpperCase()+'.';
   }finally{autoTradeBusy=false}
  }
  async function monitorPaperTrades(){
