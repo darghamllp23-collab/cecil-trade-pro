@@ -2862,7 +2862,18 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       if(fresh&&Number.isFinite(flow.buyUsd)&&Number.isFinite(flow.sellUsd)&&(flow.buyUsd+flow.sellUsd)>0){
         const total=flow.buyUsd+flow.sellUsd,buyPct=flow.buyUsd/total*100,sellPct=100-buyPct,delta=flow.buyUsd-flow.sellUsd;
         const money=n=>n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(1)+'K':n.toFixed(0);
-        const label=(state.sym==='xau'?'XAUUSDT FUTURES FLOW':'ORDER FLOW')+'  شراء '+buyPct.toFixed(0)+'%  |  بيع '+sellPct.toFixed(0)+'%  |  Δ '+(delta>=0?'+':'-')+'
+        const label=(state.sym==='xau'?'XAUUSDT FUTURES FLOW':'ORDER FLOW')+'  شراء '+buyPct.toFixed(0)+'%  |  بيع '+sellPct.toFixed(0)+'%  |  Δ '+(delta>=0?'+':'-')+'$'+money(Math.abs(delta));
+        ctx.fillStyle=delta>=0?'#34d399':'#fb7185';
+        ctx.fillText(label,L.plotL+12,panelY+11,panelW-14);
+        const bx=L.plotL+12,by=panelY+24,bw=panelW-24;
+        ctx.fillStyle='rgba(251,113,133,.95)';ctx.fillRect(bx,by,bw,6);
+        ctx.fillStyle='rgba(52,211,153,.98)';ctx.fillRect(bx,by,bw*buyPct/100,6);
+      }else{
+        ctx.fillStyle='#fbbf24';
+        ctx.fillText(state.sym==='xau'?'XAUUSDT FUTURES FLOW · بانتظار بيانات الصفقات':'ORDER FLOW · بانتظار لقطة حديثة من الصفقات المنفذة',L.plotL+12,panelY+14,panelW-14);
+        ctx.fillStyle='#94a3b8';ctx.fillText('لا تُعرض قراءة قديمة على أنها مباشرة',L.plotL+12,panelY+29,panelW-14);
+      }
+      ctx.restore();
       // Visible legend, pinned to the top of the plot.
       ctx.save();ctx.font='bold 10px Arial,sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
       const legend='قمم/قيعان مؤكدة  ·  BSL شراء  ·  SSL بيع  ·  EQH/EQL سيولة متساوية';
