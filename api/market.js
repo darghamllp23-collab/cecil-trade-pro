@@ -143,7 +143,7 @@ function analyzeGold(rows, timeframe = '1h') {
   const sell=c.close<e20&&e20<e50&&macd<0&&strength<50;
   return {timeframe,candleCount:rows.length,lastCandleAt:c.time,price:c.close,signal:buy?'شراء':sell?'بيع':'انتظار',confidence:buy||sell?Math.round(50+Math.min(35,Math.abs(strength-50)*.7)):0,entry:buy||sell?+c.close.toFixed(2):null,stopLoss:buy?+(c.close-1.5*atr).toFixed(2):sell?+(c.close+1.5*atr).toFixed(2):null,takeProfit:buy?+(c.close+3*atr).toFixed(2):sell?+(c.close-3*atr).toFixed(2):null,indicators:{rsi14:+strength.toFixed(2),ema20:+e20.toFixed(2),ema50:+e50.toFixed(2),macd:+macd.toFixed(4),atr14:+atr.toFixed(2)},source:rows.source,rules:'EMA20/EMA50 + MACD + RSI؛ وقف 1.5×ATR وهدف 3×ATR. إشارة تعليمية وليست ضماناً.'};
 }
-async function goldSpotQuote() {
+async function goldSpotQuoteBase() {
   // Gold API is the primary live spot feed for the chart. Keep the fast path
   // first: the former Yahoo-first order waited on a provider that currently
   // returns no XAUUSD data before reaching this working spot endpoint.
@@ -198,6 +198,11 @@ async function goldSpotQuote() {
       String(goldError && goldError.message || goldError));
   }
 }
+async function goldSpotQuote() {
+  const quote = await goldSpotQuoteBase();
+  return attachBinanceGoldReference(quote);
+}
+
 async function goldQuote(interval = '1h') {
   // The chart endpoint loads candles; the live-price endpoint below does not.
   const [quoteResult, candleResult] = await Promise.allSettled([
@@ -254,7 +259,8 @@ async function goldQuote(interval = '1h') {
   // primary gold analysis wait for a second historical-provider request.
   return {
     symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce',
-    source: 'Gold API XAU/USD spot', freshness: 'spot_quote_only', fetchedAt: new Date().toISOString(),\n    binanceReference: quoteResult.value.binanceReference || null,
+    source: 'Gold API XAU/USD spot', freshness: 'spot_quote_only', fetchedAt: new Date().toISOString(),
+    binanceReference: quoteResult.value.binanceReference || null,
     alignment,
     note: 'تبقى الشموع التاريخية الأصلية كما هي؛ يُحدّث السعر الحي الشمعة الحالية فقط، وتُحجب الإشارة إذا كانت الشموع قديمة.',
     candles, technical,
