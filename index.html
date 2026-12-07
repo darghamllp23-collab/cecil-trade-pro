@@ -10284,7 +10284,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    const footprint=Array.from({length:window.__chart?.candles?.length||0},()=>({buy:0,sell:0,count:0}));
    const bars=window.__chart?.candles||[];
    if(Array.isArray(tape))for(const x of tape){
-    const value=(+x.p)*(+x.q),stamp=+(x.T??x.E??x.time);
+    const value=(+x.p)*(+x.q),rawStamp=+(x.T??x.E??x.time),stamp=rawStamp>1e12?rawStamp/1000:rawStamp;
     if(!(value>0&&Number.isFinite(value)))continue;
     const buyerInitiated=x.m!==true;
     if(buyerInitiated){buyUsd+=value;buyCount++}else{sellUsd+=value;sellCount++}
