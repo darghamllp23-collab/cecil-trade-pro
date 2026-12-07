@@ -10072,9 +10072,34 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   $('satiLiqFindings').innerHTML=findings.map(x=>'<div class="sati-kv"><span>'+esc(x)+'</span></div>').join('');$('satiBookBody').innerHTML=rows.length?rows.map(x=>'<tr><td>'+x.side+'</td><td>'+fmt(x.price,6)+'</td><td>'+fmt(x.qty,5)+'</td><td>'+fmt(x.value,2)+'</td></tr>').join(''):'<tr><td colspan="4">دفتر الأوامر غير متاح: '+esc(bookErr)+'</td></tr>';$('satiLiqStatus').textContent=book?'دفتر أوامر Binance العام · لقطة حديثة · مستويات الشموع من '+tf:'فشل تحميل دفتر الأوامر ('+bookErr+'). تحليل الشموع نجح.';
  }
  function getRiskPlan(side){
-  if(!lastAnalysis||!lastBars)throw new Error('حدّث تحليل الساطي أولاً');const balance=Math.max(0,+$('satiBalanceInput').value||account.balance||10000),riskPct=Math.min(5,Math.max(.1,+$('satiRiskInput').value||1)),rr=Math.min(5,Math.max(1,+$('satiRRInput').value||2)),entry=lastAnalysis.last,dist=lastAnalysis.atr*1.5;
-  if(!(entry>0&&dist>0&&Number.isFinite(dist)))throw new Error('لا يمكن حساب وقف الخسارة من ATR');const riskMoney=balance*riskPct/100;let qty=riskMoney/dist;qty=Math.min(qty,balance/entry);const actualRisk=qty*dist,stop=side==='BUY'?entry-dist:entry+dist,target=side==='BUY'?entry+dist*rr:entry-dist*rr;
-  return {side,balance,riskPct,rr,entry,dist,qty,actualRisk,stop,target,notional:qty*entry};
+  if(!lastAnalysis||!lastBars)throw new Error('حدّث تحليل الساطي أولاً');
+  if(side!=='BUY'&&side!=='SELL')throw new Error('اتجاه الصفقة غير صالح');
+  const bars=lastBars,entry=lastAnalysis.last,atr=lastAnalysis.atr;
+  if(!(entry>0&&atr>0&&Number.isFinite(atr))||bars.length<20)throw new Error('بيانات السعر أو ATR غير كافية لخطة هيكلية');
+  const structure=liquidityFromBars(bars),buffer=Math.max(atr*.15,entry*.0001);
+  const recent=bars.slice(-15,-1),prior=bars.slice(-16,-1);
+  let stopBase=null,target=null;
+  if(side==='BUY'){
+   const lows=[structure.support?.price,structure.demand?.low,...recent.map(x=>x.l)].filter(x=>Number.isFinite(x)&&x<entry);
+   stopBase=lows.length?Math.max(...lows):null;
+   const targets=[structure.resistance?.price,structure.hi].filter(x=>Number.isFinite(x)&&x>entry);
+   target=targets.length?Math.min(...targets):null;
+  }else{
+   const highs=[structure.resistance?.price,structure.supply?.high,...recent.map(x=>x.h)].filter(x=>Number.isFinite(x)&&x>entry);
+   stopBase=highs.length?Math.min(...highs):null;
+   const targets=[structure.support?.price,structure.lo].filter(x=>Number.isFinite(x)&&x<entry);
+   target=targets.length?Math.max(...targets):null;
+  }
+  if(stopBase==null||target==null)throw new Error('لا توجد قمة/قاع هيكلي صالح حول السعر؛ تم إلغاء الدخول بدلاً من اختراع مستويات');
+  const stop=side==='BUY'?stopBase-buffer:stopBase+buffer,dist=Math.abs(entry-stop);
+  if(!(dist>0&&Number.isFinite(dist)))throw new Error('مسافة وقف الخسارة الهيكلي غير صالحة');
+  const reward=side==='BUY'?target-entry:entry-target,rr=reward/dist;
+  if(!(reward>0&&rr>=1.5))throw new Error('الهدف الهيكلي الأقرب لا يحقق عائداً إلى مخاطرة 1.5R؛ الساطي ينتظر');
+  const balance=Math.max(0,+$('satiBalanceInput').value||account.balance||10000),riskPct=Math.min(5,Math.max(.1,+$('satiRiskInput').value||1)),riskMoney=balance*riskPct/100;
+  let qty=Math.min(riskMoney/dist,balance/entry);
+  if(!(qty>0&&Number.isFinite(qty)))throw new Error('تعذر حساب حجم الصفقة');
+  const actualRisk=qty*dist,notional=qty*entry;
+  return {side,balance,riskPct,rr,entry,dist,qty,actualRisk,stop,target,notional,structureBased:true,stopBase,targetBase:target};
  }
  function renderRisk(){const side=lastAnalysis?.signal==='SELL'?'SELL':'BUY',p=getRiskPlan(side);$('satiRiskMetrics').innerHTML=[['الدخول المرجعي',fmt(p.entry,6)],['وقف الخسارة',fmt(p.stop,6)],['الهدف',fmt(p.target,6)],['حجم الصفقة',fmt(p.qty,6)+' '+lastAnalysisSym.toUpperCase()],['القيمة الاسمية',fmt(p.notional,2)+' USDT'],['المخاطرة الفعلية',fmt(p.actualRisk,2)+' USDT'],['نسبة العائد/المخاطرة',p.rr+'R'],['رصيد الحساب',fmt(p.balance,2)+' USDT']].map(x=>'<div class="sati-card"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('');$('satiRiskStatus').textContent='تم الحساب على إغلاق آخر شمعة. تم تقييد حجم الصفقة برصيد الحساب من دون رافعة.';return p}
  function addJournal(sym,type,detail){journal.unshift({id:now()+Math.random(),time:now(),sym,type,detail:String(detail||'')});journal=journal.slice(0,500);write(KEYS.journal,journal);renderAccount()}
