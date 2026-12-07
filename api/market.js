@@ -31,11 +31,57 @@ async function cryptoQuotes() {
   }));
   return { items: rows, source: 'Binance Spot REST', freshness: 'live_snapshot' };
 }
+function ema(values, period) {
+  if (values.length < period) return null;
+  const k = 2 / (period + 1);
+  let out = values.slice(0, period).reduce((a,b)=>a+b,0) / period;
+  for (let i=period;i<values.length;i++) out = values[i]*k + out*(1-k);
+  return out;
+}
+function rsi(values, period=14) {
+  if (values.length <= period) return null;
+  let up=0, down=0;
+  for(let i=1;i<=period;i++){const d=values[i]-values[i-1];up+=Math.max(d,0);down+=Math.max(-d,0);}
+  up/=period; down/=period;
+  for(let i=period+1;i<values.length;i++){const d=values[i]-values[i-1];up=(up*(period-1)+Math.max(d,0))/period;down=(down*(period-1)+Math.max(-d,0))/period;}
+  return down===0?100:100-100/(1+up/down);
+}
+async function goldCandles() {
+  const key=process.env.TWELVE_DATA_API_KEY;
+  if(key){
+    try{
+      const p=new URLSearchParams({symbol:'XAU/USD',interval:'1h',outputsize:'200',apikey:key});
+      const d=await fetchJson('https://api.twelvedata.com/time_series?'+p.toString(),10000);
+      if(d.status==='error'||!Array.isArray(d.values)) throw new Error(d.message||'Twelve Data candle feed unavailable');
+      const rows=d.values.map(x=>({time:x.datetime,open:+x.open,high:+x.high,low:+x.low,close:+x.close})).filter(x=>[x.open,x.high,x.low,x.close].every(Number.isFinite)).reverse();
+      rows.source='Twelve Data XAU/USD 1h'; return rows;
+    }catch(e){ /* use public spot history fallback */ }
+  }
+  const d=await fetchJson('https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?range=1mo&interval=1h',10000);
+  const c=d&&d.chart&&d.chart.result&&d.chart.result[0];
+  if(!c) throw new Error('No historical XAUUSD spot candles from Yahoo Finance');
+  const q=c.indicators&&c.indicators.quote&&c.indicators.quote[0]||{};
+  const rows=(c.timestamp||[]).map((t,i)=>({time:new Date(t*1000).toISOString(),open:Number((q.open||[])[i]),high:Number((q.high||[])[i]),low:Number((q.low||[])[i]),close:Number((q.close||[])[i])})).filter(x=>[x.open,x.high,x.low,x.close].every(Number.isFinite)&&x.low>0&&x.high>=x.low);
+  rows.source='Yahoo Finance XAUUSD=X 1h'; return rows;
+}
+function analyzeGold(rows) {
+  if(rows.length<60) throw new Error('At least 60 valid XAUUSD hourly candles are required; signal withheld');
+  const c=rows[rows.length-1], closes=rows.map(x=>x.close);
+  const e20=ema(closes,20),e50=ema(closes,50), macd=ema(closes,12)-ema(closes,26), strength=rsi(closes);
+  const ranges=rows.slice(-14).map((x,i,a)=>{const prev=i?a[i-1].close:rows[rows.length-15].close;return Math.max(x.high-x.low,Math.abs(x.high-prev),Math.abs(x.low-prev));});
+  const atr=ranges.reduce((a,b)=>a+b,0)/ranges.length;
+  const buy=c.close>e20&&e20>e50&&macd>0&&strength>50;
+  const sell=c.close<e20&&e20<e50&&macd<0&&strength<50;
+  return {timeframe:'1h',candleCount:rows.length,lastCandleAt:c.time,price:c.close,signal:buy?'شراء':sell?'بيع':'انتظار',confidence:buy||sell?Math.round(50+Math.min(35,Math.abs(strength-50)*.7)):0,entry:buy||sell?+c.close.toFixed(2):null,stopLoss:buy?+(c.close-1.5*atr).toFixed(2):sell?+(c.close+1.5*atr).toFixed(2):null,takeProfit:buy?+(c.close+3*atr).toFixed(2):sell?+(c.close-3*atr).toFixed(2):null,indicators:{rsi14:+strength.toFixed(2),ema20:+e20.toFixed(2),ema50:+e50.toFixed(2),macd:+macd.toFixed(4),atr14:+atr.toFixed(2)},source:rows.source,rules:'EMA20/EMA50 + MACD + RSI؛ وقف 1.5×ATR وهدف 3×ATR. إشارة تعليمية وليست ضماناً.'};
+}
 async function goldQuote() {
-  const data = await fetchJson('https://api.gold-api.com/price/XAU');
-  const price = Number(data.price);
-  if (!Number.isFinite(price) || price <= 0) throw new Error('Gold API returned an invalid XAU price');
-  return { symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce', source: 'Gold API', freshness: 'spot_quote_only', fetchedAt: new Date().toISOString(), note: 'Spot reference quote only; this provider response is not historical OHLC candles.' };
+  const data=await fetchJson('https://api.gold-api.com/price/XAU');
+  const price=Number(data.price);
+  if(!Number.isFinite(price)||price<=0) throw new Error('Gold API returned an invalid XAU price');
+  let technical=null, candles={status:'unavailable'};
+  try{const rows=await goldCandles();technical=analyzeGold(rows);candles={status:'ok',source:technical.source,timeframe:technical.timeframe,count:technical.candleCount,lastCandleAt:technical.lastCandleAt};}
+  catch(e){candles={status:'unavailable',error:String(e&&e.message||e)};}
+  return {symbol:'XAUUSD',price,currency:'USD',unit:'troy_ounce',source:'Gold API',freshness:'spot_quote_only',fetchedAt:new Date().toISOString(),note:'سعر الذهب المرجعي منفصل عن التحليل الفني المحسوب من شموع XAUUSD التاريخية.',candles,technical};
 }
 async function forexReference() {
   const data = await fetchJson('https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,GBP,JPY,CHF,CAD,AUD,NZD');
