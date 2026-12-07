@@ -5267,9 +5267,9 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
         this._raf = 0;
         if (!chart) return;
         const now = performance.now();
-        if (now - (this._rc || 0) >= 250) { chart.recompute(); this._rc = now; }
-        else if (!this._rcT) {                      // حدّث المؤشرات بعد قليل بدل كل صفقة
-          this._rcT = setTimeout(() => { this._rcT = 0; if (chart) { chart.recompute(); this._rc = performance.now(); this.schedule(); } }, 260 - (now - this._rc));
+        if (now - (this._rc || 0) >= 100) { chart.recompute(); this._rc = now; }
+        else if (!this._rcT) {                      // تحديث المؤشرات بسرعة أعلى مع دمج أحداث السوق
+          this._rcT = setTimeout(() => { this._rcT = 0; if (chart) { chart.recompute(); this._rc = performance.now(); this.schedule(); } }, 110 - (now - this._rc));
         }
         chart.draw();
       });
