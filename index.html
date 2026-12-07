@@ -2969,6 +2969,19 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
           ctx.stroke();ctx.restore();
         }
       }
+      // Unified Sati decision, entry and risk levels on the live chart.
+      const decision=window.__SATI_CONFLUENCE__,st=window.__CECIL_CHART_STATE__?.();
+      if(decision&&st&&decision.sym===st.sym&&decision.tf===st.tf){
+        ctx.save();const dc=decision.decision==='BUY'?'#34d399':decision.decision==='SELL'?'#fb7185':'#fbbf24';
+        const label='الساطي: '+(decision.decision==='BUY'?'شراء':decision.decision==='SELL'?'بيع':'NO TRADE')+' · توافق '+decision.score+'/9';
+        ctx.font='bold 12px Arial,sans-serif';const bw=Math.min(visibleW-12,ctx.measureText(label).width+20),bx=L.plotR-bw-5,by=L.plotT+50;
+        ctx.fillStyle='rgba(3,9,18,.96)';ctx.fillRect(bx,by,bw,25);ctx.strokeStyle=dc;ctx.lineWidth=1.5;ctx.strokeRect(bx,by,bw,25);ctx.fillStyle=dc;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,bx+bw/2,by+12.5);
+        if(decision.plan){
+          const levels=[['ENTRY',decision.plan.entry,'#fbbf24'],['SL',decision.plan.stop,'#fb7185'],['TP',decision.plan.target,'#34d399']];
+          for(const [name,price,color] of levels){const y=this.y(price);if(y<L.plotT||y>L.mainB)continue;ctx.strokeStyle=color;ctx.lineWidth=1.3;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(L.plotL,y);ctx.lineTo(L.plotR,y);ctx.stroke();ctx.setLineDash([]);ctx.font='bold 10px Arial,sans-serif';const text=name+' '+this.fmt(price,5),w=Math.min(110,ctx.measureText(text).width+10);ctx.fillStyle='rgba(3,9,18,.94)';ctx.fillRect(L.plotR-w,y-9,w,18);ctx.fillStyle=color;ctx.textAlign='center';ctx.fillText(text,L.plotR-w/2,y)}
+        }
+        ctx.restore();
+      }
       // In-chart legend.
       ctx.save();ctx.font='9px Arial,sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
       const legend='Footprint Δ  ·  CVD عينة  ·  Heatmap دفتر  ·  OB/FVG  ·  Premium/Discount  ·  RSI Div';
@@ -10048,6 +10061,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    <section class="sati-pane active" data-pane="ai">
     <div class="sati-row"><span id="satiSymbol" class="sati-badge">BTC/USDT</span><span id="satiTimeframe" class="sati-badge">15m</span><span id="satiSource" class="sati-badge">المصدر: —</span><span id="satiLastUpdate" class="sati-muted"></span></div>
     <div id="satiMainSignal" class="sati-signal sati-neutral">جارٍ تحميل بيانات السوق…</div>
+    <div id="satiConfluence" class="sati-card" style="margin-top:10px;border:1px solid #3b5360"><b>قرار الساطي الموحد</b><div class="sati-muted" style="margin-top:6px">بانتظار تحليل الفريمات والسيولة وتدفق الأوامر.</div></div>
     <div class="sati-grid" id="satiMetrics"></div>
     <div class="sati-section">لماذا أعطى الساطي هذه القراءة؟</div><div id="satiReasons" class="sati-card sati-muted">سيتم عرض أسباب الإشارة بعد التحليل.</div>
     <div class="sati-section">المستويات الفنية</div><div id="satiLevels" class="sati-card"></div>
@@ -10335,6 +10349,50 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const actualRisk=qty*dist,notional=qty*entry;
   return {side,balance,riskPct,rr,entry,dist,qty,actualRisk,stop,target,notional,structureBased:true,stopBase,targetBase:target};
  }
+ function buildSatiConfluence(a){
+  const sym=lastAnalysisSym||currentSym(),tf=lastAnalysisTf||currentTf(),lq=lastBars?liquidityFromBars(lastBars):null,mtf=lastMTFConsensus;
+  const flow=window.__SATI_ORDERFLOW__,fresh=!!(flow&&flow.sym===sym&&flow.tf===tf&&now()-flow.at<90000&&flow.tapeOk);
+  const reasons=[],checks=[];let score=0,decision='NO TRADE',side=null,plan=null;
+  if(a?.signal==='BUY'||a?.signal==='SELL'){side=a.signal;score+=2;reasons.push('التحليل الفني يؤيد '+side+' ('+a.bull+'/5 صعود، '+a.bear+'/5 هبوط).')}
+  else{side=null;reasons.push('التحليل الفني محايد؛ لا يوجد اتجاه أساسي كافٍ.')}
+  const mtfOk=!!(mtf&&mtf.sym===sym&&mtf.complete&&mtf.signal!=='NEUTRAL'&&mtf.signal===side);
+  if(mtfOk){score+=3;reasons.push('توافق 1h و4h واليومي مع اتجاه الإشارة.')}
+  else{reasons.push(mtf&&mtf.sym===sym?'الفريمات الكبيرة لا تؤكد الاتجاه نفسه.':'لم يكتمل تحليل الفريمات الكبيرة لهذا الأصل.')}
+  const liqOk=!!(lq&&side&&((lq.setup===side)||(side==='BUY'&&lq.bosUp)||(side==='SELL'&&lq.bosDown)));
+  if(liqOk){score+=2;reasons.push(lq.setup===side?'سحب سيولة يتبعه اندفاع سعري في اتجاه الإشارة.':'كسر هيكل سعري يؤيد الاتجاه.')}
+  else if(lq){reasons.push('لا يوجد تأكيد كافٍ من سحب السيولة أو كسر الهيكل.')}
+  let flowSide=null,flowPct=null,bookSide=null;
+  if(fresh&&Number.isFinite(flow.buyUsd)&&Number.isFinite(flow.sellUsd)&&(flow.buyUsd+flow.sellUsd)>0){
+   flowPct=flow.buyUsd/(flow.buyUsd+flow.sellUsd)*100;flowSide=flowPct>=55?'BUY':flowPct<=45?'SELL':null;
+   if(flowSide&&flowSide===side){score+=1;reasons.push('الصفقات المنفذة تؤيد الاتجاه: شراء '+fmt(flowPct,1)+'% من العينة.')}
+   else if(flowSide&&side&&flowSide!==side)reasons.push('تدفق الصفقات المنفذة يعاكس الاتجاه الفني؛ تعارض في الـ Order Flow.')
+   else reasons.push('تدفق الصفقات متوازن نسبياً ولا يعطي أفضلية واضحة.')
+  }else reasons.push(sym==='xau'?'لا تتوفر صفقات موحدة موثوقة للذهب الفوري؛ تم استبعاد Footprint/CVD من القرار.':'بيانات الصفقات المنفذة غير حديثة أو غير متاحة.')
+  if(fresh&&Array.isArray(flow.bidWalls)&&Array.isArray(flow.askWalls)){
+   const bid=flow.bidWalls.reduce((v,x)=>v+(+x.usd||0),0),ask=flow.askWalls.reduce((v,x)=>v+(+x.usd||0),0),ratio=bid+ask?(bid-ask)/(bid+ask):0;
+   bookSide=ratio>.18?'BUY':ratio<-.18?'SELL':null;
+   if(bookSide&&bookSide===side){score+=1;reasons.push('لقطة دفتر الأوامر تميل إلى '+(bookSide==='BUY'?'الشراء':'البيع')+'؛ هذا عمق أوامر معلقة وليس صفقات منفذة.')}
+   else if(bookSide&&side&&bookSide!==side)reasons.push('عمق دفتر الأوامر يميل عكس الاتجاه؛ إشارة تحذير وليست تأكيداً منفذاً.')
+  }else reasons.push('عمق دفتر الأوامر غير متاح أو غير حديث.')
+  const conflict=(flowSide&&side&&flowSide!==side)||(bookSide&&side&&bookSide!==side);
+  const confirmed=!!(side&&mtfOk&&(liqOk||flowSide===side)&&!conflict&&score>=6);
+  if(confirmed){decision=side;try{plan=getRiskPlan(side);reasons.push('خطة مخاطرة هيكلية صالحة: وقف وهدف بعائد/مخاطرة '+fmt(plan.rr,2)+'R أو أكثر.')}catch(e){reasons.push('تم رفض الدخول: '+e.message);decision='NO TRADE';plan=null}}
+  else if(side)reasons.push('لم تجتمع شروط الدخول الإلزامية؛ القرار النهائي NO TRADE.');
+  const result={sym,tf,decision,side:decision==='NO TRADE'?null:decision,score,maxScore:9,reasons,plan,updatedAt:now(),flowFresh:fresh,mtfOk,liqOk};
+  window.__SATI_CONFLUENCE__=result;
+  const host=$('satiConfluence');
+  if(host){
+   const color=decision==='BUY'?'#34d399':decision==='SELL'?'#fb7185':'#fbbf24';
+   host.style.borderColor=color;
+   host.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>قرار الساطي الموحد</b><b style="color:'+color+';font-size:17px">'+(decision==='BUY'?'شراء ▲':decision==='SELL'?'بيع ▼':'NO TRADE · انتظار')+'</b></div>'+
+    '<div style="margin:6px 0;color:#cbd5e1;font-size:12px">درجة توافق الأدلة: '+score+'/9 · '+(mtfOk?'الفريمات متوافقة':'الفريمات غير متوافقة')+' · '+(flowFresh?'بيانات تدفق حديثة':'تدفق غير متاح/قديم')+'</div>'+
+    (plan?'<div class="sati-grid"><div class="sati-card"><small>الدخول المرجعي</small><b>'+fmt(plan.entry,6)+'</b></div><div class="sati-card"><small>وقف الخسارة</small><b>'+fmt(plan.stop,6)+'</b></div><div class="sati-card"><small>الهدف</small><b>'+fmt(plan.target,6)+'</b></div><div class="sati-card"><small>العائد/المخاطرة</small><b>'+fmt(plan.rr,2)+'R</b></div></div>':'')+
+    '<div style="margin-top:7px">'+reasons.map(x=>'<div class="sati-kv"><span>'+esc(x)+'</span></div>').join('')+'</div>'+
+    '<div class="sati-muted" style="margin-top:7px">هذه درجة توافق قواعد وليست احتمال ربح أو ضماناً للنتيجة. التداول الفعلي غير مفعل.</div>';
+  }
+  if(window.__chart)window.__chart.draw();
+  return result;
+ }
  function renderRisk(){const side=lastAnalysis?.signal==='SELL'?'SELL':'BUY',p=getRiskPlan(side);$('satiRiskMetrics').innerHTML=[['الدخول المرجعي',fmt(p.entry,6)],['وقف الخسارة',fmt(p.stop,6)],['الهدف',fmt(p.target,6)],['حجم الصفقة',fmt(p.qty,6)+' '+lastAnalysisSym.toUpperCase()],['القيمة الاسمية',fmt(p.notional,2)+' USDT'],['المخاطرة الفعلية',fmt(p.actualRisk,2)+' USDT'],['نسبة العائد/المخاطرة',p.rr+'R'],['رصيد الحساب',fmt(p.balance,2)+' USDT']].map(x=>'<div class="sati-card"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('');$('satiRiskStatus').textContent='تم الحساب على إغلاق آخر شمعة. تم تقييد حجم الصفقة برصيد الحساب من دون رافعة.';return p}
  function addJournal(sym,type,detail){journal.unshift({id:now()+Math.random(),time:now(),sym,type,detail:String(detail||'')});journal=journal.slice(0,500);write(KEYS.journal,journal);renderAccount()}
  function openPaper(side){
@@ -10371,8 +10429,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    await runMTF();
    const mtf=lastMTFConsensus;
    if(!mtf||!mtf.complete||mtf.signal==='NEUTRAL'||mtf.signal!==a.signal){$('satiAutoTradeStatus').textContent='تم منع الدخول: اتجاه 1h و4h واليومي لا يؤكد إشارة الفريم الحالي. ينتظر توافقاً كاملاً.';return}
-   const structure=liquidityFromBars(lastBars);
-   if(structure.setup!==a.signal){$('satiAutoTradeStatus').textContent='تم منع الدخول: لا يوجد سحب سيولة مع شمعة اندفاع تؤكد '+a.signal+'؛ الساطي ينتظر منطقة أنظف.';return}
+   await refreshChartOrderFlow();const unified=buildSatiConfluence(a);
+   if(unified.decision!==a.signal){$('satiAutoTradeStatus').textContent='قرار الساطي الموحد: NO TRADE. '+unified.reasons.filter(x=>/لا يوجد|لا تتوفر|لا تتوفر|لا يؤكد|تعارض|رفض|لم تجتمع/.test(x)).join(' ');return}
    if(autoLastBar[sym]===a.bar){$('satiAutoTradeStatus').textContent='تمت معالجة إشارة هذه الشمعة سابقاً؛ ينتظر شمعة مغلقة جديدة.';return}
    autoLastBar[sym]=a.bar;
    if(trades.some(t=>t.sym===sym&&t.status==='OPEN')){$('satiAutoTradeStatus').textContent='توجد صفقة مفتوحة على '+sym.toUpperCase()+'؛ تتم إدارتها دون تكرار الدخول.';return}
@@ -10454,12 +10512,12 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  function openPanel(){ $('satiOverlay').classList.add('open');$('satiOverlay').setAttribute('aria-hidden','false');refreshAll().catch(e=>{setTop('تعذر التحديث',false);$('satiMainSignal').textContent=e.message})}
  function closePanel(){$('satiOverlay').classList.remove('open');$('satiOverlay').setAttribute('aria-hidden','true')}
  function showTab(name){document.querySelectorAll('#satiTabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));document.querySelectorAll('.sati-pane').forEach(p=>p.classList.toggle('active',p.dataset.pane===name));if(name==='journal')renderAccount();if(name==='radar')renderExternalIntel()}
- async function refreshAll(){const a=await refreshAI();$('satiBalanceInput').value=account.balance||10000;try{renderRisk()}catch(e){}renderAccount();return a}
+ async function refreshAll(){const a=await refreshAI();$('satiBalanceInput').value=account.balance||10000;try{await runMTF()}catch(e){lastMTFConsensus=null;$('satiMTFSummary').textContent='تعذر إكمال توافق الفريمات: '+e.message}try{await refreshChartOrderFlow()}catch(e){}buildSatiConfluence(a);try{renderRisk()}catch(e){}renderAccount();return a}
  function bind(){
   $('satiOpen').addEventListener('click',openPanel);$('satiClose').addEventListener('click',closePanel);$('satiRefresh').addEventListener('click',()=>refreshAll().catch(e=>{setTop(e.message,false)}));$('satiOverlay').addEventListener('click',e=>{if(e.target===$('satiOverlay'))closePanel()});
   $('satiTabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)showTab(b.dataset.tab)});document.querySelectorAll('[data-jump]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.jump)));
   $('satiRunMTF').addEventListener('click',()=>runMTF().catch(e=>$('satiMTFStatus').textContent=e.message));$('satiRunLiq').addEventListener('click',()=>runLiquidity().catch(e=>$('satiLiqStatus').textContent=e.message));$('satiCalcRisk').addEventListener('click',()=>{try{renderRisk()}catch(e){$('satiRiskStatus').textContent=e.message}});
-  $('satiPaperBuy').addEventListener('click',()=>{try{openPaper('BUY')}catch(e){$('satiRiskStatus').textContent=e.message}});$('satiPaperSell').addEventListener('click',()=>{try{openPaper('SELL')}catch(e){$('satiRiskStatus').textContent=e.message}});$('satiOpenPaper').addEventListener('click',()=>{try{const side=lastAnalysis?.signal;if(!side||side==='NEUTRAL')throw new Error('إشارة الساطي محايدة؛ لا توجد صفقة حسب الإشارة');showTab('manager');renderRisk();openPaper(side)}catch(e){toast(e.message)}});
+  $('satiPaperBuy').addEventListener('click',()=>{try{openPaper('BUY')}catch(e){$('satiRiskStatus').textContent=e.message}});$('satiPaperSell').addEventListener('click',()=>{try{openPaper('SELL')}catch(e){$('satiRiskStatus').textContent=e.message}});$('satiOpenPaper').addEventListener('click',()=>{try{const decision=window.__SATI_CONFLUENCE__?.decision;if(decision!=='BUY'&&decision!=='SELL')throw new Error('قرار الساطي الموحد NO TRADE؛ شروط الدخول غير مكتملة');showTab('manager');renderRisk();openPaper(decision)}catch(e){toast(e.message)}});
   $('satiLogSignal').addEventListener('click',()=>{if(lastAnalysis)addJournal(lastAnalysisSym,'إشارة الساطي',lastAnalysis.signal+' · '+lastAnalysisTf+' · '+lastAnalysis.bull+'/5 صعود · '+lastAnalysis.bear+'/5 هبوط')});$('satiRunBacktest').addEventListener('click',()=>runBacktest().catch(e=>$('satiBTStatus').textContent=e.message));$('satiScanNow').addEventListener('click',()=>scanMarkets().catch(e=>$('satiScannerStatus').textContent=e.message));
   $('satiAutoPaper').addEventListener('change',e=>{if(e.target.checked){$('satiAutoTradeStatus').textContent='التداول الآلي التجريبي يعمل: يفحص الإشارة كل 60 ثانية، ولا يفتح أكثر من صفقة واحدة لكل أصل.';autoPaperCycle().catch(x=>$('satiAutoTradeStatus').textContent='تعذر التنفيذ: '+x.message);autoTradeTimer=setInterval(()=>autoPaperCycle().catch(x=>$('satiAutoTradeStatus').textContent='تعذر التنفيذ: '+x.message),60000)}else{if(autoTradeTimer)clearInterval(autoTradeTimer);autoTradeTimer=null;$('satiAutoTradeStatus').textContent='تم إيقاف فتح الصفقات الآلية. ستبقى إدارة الصفقات المفتوحة ووقفها وأهدافها فعالة.'}});
   $('satiAutoScan').addEventListener('change',async e=>{if(e.target.checked){if('Notification'in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch(x){}}await scanMarkets();autoTimer=setInterval(()=>scanMarkets().catch(()=>{}),60000)}else if(autoTimer){clearInterval(autoTimer);autoTimer=null}});
