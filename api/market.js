@@ -75,7 +75,7 @@ async function goldCandles(interval = '1h') {
   if (key) {
     try {
       const p = new URLSearchParams({ symbol: 'XAU/USD', interval: intervalName, outputsize: '200', apikey: key });
-      const d = await fetchJson('https://api.twelvedata.com/time_series?' + p.toString(), 10000);
+      const d = await fetchJson('https://api.twelvedata.com/time_series?' + p.toString(), 4500);
       if (d.status === 'error' || !Array.isArray(d.values)) throw new Error(d.message || 'Twelve Data candle feed unavailable');
       const rows = d.values.map(x => ({ time: x.datetime, open: +x.open, high: +x.high, low: +x.low, close: +x.close }))
         .filter(x => [x.open, x.high, x.low, x.close].every(Number.isFinite) && x.low > 0 && x.high >= x.low).reverse();
@@ -83,7 +83,7 @@ async function goldCandles(interval = '1h') {
     } catch (_) { /* try public historical providers below */ }
   }
   try {
-    const d = await fetchJson('https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?range=' + range + '&interval=' + intervalName, 10000);
+    const d = await fetchJson('https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?range=' + range + '&interval=' + intervalName, 4500);
     const c = d && d.chart && d.chart.result && d.chart.result[0];
     if (!c) throw new Error('Yahoo Finance returned no XAUUSD chart');
     const q = c.indicators && c.indicators.quote && c.indicators.quote[0] || {};
@@ -96,7 +96,7 @@ async function goldCandles(interval = '1h') {
     rows.source = 'Yahoo Finance XAUUSD=X ' + intervalName;
     return rows;
   } catch (yahooError) {
-    const d = await fetchJson('https://xaus.com/api/v1/chart?symbol=xau&range=' + range + '&interval=' + intervalName, 10000);
+    const d = await fetchJson('https://xaus.com/api/v1/chart?symbol=xau&range=' + range + '&interval=' + intervalName, 4500);
     const points = Array.isArray(d.points) ? d.points : Array.isArray(d.data && d.data.points) ? d.data.points : Array.isArray(d.candles) ? d.candles : [];
     const rows = points.map(x => ({
       time: typeof x.t === 'number' ? new Date(x.t * 1000).toISOString() : String(x.t || x.time || ''),
@@ -122,15 +122,22 @@ function analyzeGold(rows, timeframe = '1h') {
   return {timeframe,candleCount:rows.length,lastCandleAt:c.time,price:c.close,signal:buy?'شراء':sell?'بيع':'انتظار',confidence:buy||sell?Math.round(50+Math.min(35,Math.abs(strength-50)*.7)):0,entry:buy||sell?+c.close.toFixed(2):null,stopLoss:buy?+(c.close-1.5*atr).toFixed(2):sell?+(c.close+1.5*atr).toFixed(2):null,takeProfit:buy?+(c.close+3*atr).toFixed(2):sell?+(c.close-3*atr).toFixed(2):null,indicators:{rsi14:+strength.toFixed(2),ema20:+e20.toFixed(2),ema50:+e50.toFixed(2),macd:+macd.toFixed(4),atr14:+atr.toFixed(2)},source:rows.source,rules:'EMA20/EMA50 + MACD + RSI؛ وقف 1.5×ATR وهدف 3×ATR. إشارة تعليمية وليست ضماناً.'};
 }
 async function goldQuote(interval = '1h') {
-  const data = await fetchJson('https://api.gold-api.com/price/XAU');
-  const price = Number(data.price);
+  // Fetch the spot quote and historical candles concurrently. The previous
+  // sequential provider chain could exceed Vercel Hobby's function duration.
+  const [quoteResult, candleResult] = await Promise.allSettled([
+    fetchJson('https://api.gold-api.com/price/XAU', 4500),
+    goldCandles(interval)
+  ]);
+  if (quoteResult.status !== 'fulfilled') {
+    throw new Error('Gold spot quote unavailable: ' + String(quoteResult.reason && quoteResult.reason.message || quoteResult.reason));
+  }
+  const price = Number(quoteResult.value && quoteResult.value.price);
   if (!Number.isFinite(price) || price <= 0) throw new Error('Gold API returned an invalid XAU price');
 
-  let technical = null, candles = { status: 'unavailable' }, rows = [], dailyRows = [];
+  let technical = null, candles = { status: 'unavailable' }, rows = [];
   let alignment = { status: 'unavailable', offset: 0, reference: 'Gold API spot' };
-
-  try {
-    rows = await goldCandles(interval);
+  if (candleResult.status === 'fulfilled') {
+    rows = candleResult.value;
     const last = rows[rows.length - 1];
     const gap = last && last.close > 0 ? (price - last.close) / last.close : NaN;
     if (Number.isFinite(gap) && Math.abs(gap) <= 0.06) {
@@ -150,32 +157,20 @@ async function goldQuote(interval = '1h') {
       alignment = { status: 'price_gap', offset: null, reference: 'Gold API spot', gapPct: Number.isFinite(gap) ? +(gap * 100).toFixed(3) : null };
       candles = { status: 'price_gap', error: 'Historical XAUUSD candles differ from the live spot quote by more than 6%; signals withheld.' };
     }
-  } catch (e) {
-    candles = { status: 'unavailable', error: String(e && e.message || e) };
+  } else {
+    candles = { status: 'unavailable', error: String(candleResult.reason && candleResult.reason.message || candleResult.reason) };
   }
 
-  try {
-    dailyRows = await goldCandles('1d');
-    if (alignment.status === 'aligned') {
-      const offset = alignment.offset;
-      dailyRows = dailyRows.map(x => ({
-        ...x,
-        open: +(x.open + offset).toFixed(4),
-        high: +(x.high + offset).toFixed(4),
-        low: +(x.low + offset).toFixed(4),
-        close: +(x.close + offset).toFixed(4)
-      }));
-      dailyRows.source = (dailyRows.source || 'XAUUSD daily candles') + ' · spot-aligned';
-    }
-  } catch (_) { dailyRows = []; }
-
-  const pack = arr => arr.map(x => ({ time: x.time, open: x.open, high: x.high, low: x.low, close: x.close, volume: 0 }));
+  // Daily candles are optional for the selected timeframe; do not make the
+  // primary gold analysis wait for a second historical-provider request.
   return {
     symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce',
     source: 'Gold API', freshness: 'spot_quote_only', fetchedAt: new Date().toISOString(),
     alignment,
     note: 'تمت مواءمة الشموع التاريخية مع سعر الذهب المرجعي قبل التحليل عند تقارب المصدرين؛ تُحجب الإشارة عند وجود فجوة سعرية كبيرة.',
-    candles, technical, ohlc: pack(rows), ohlcDaily: pack(dailyRows)
+    candles, technical,
+    ohlc: rows.map(x => ({ time: x.time, open: x.open, high: x.high, low: x.low, close: x.close, volume: 0 })),
+    ohlcDaily: []
   };
 }
 async function forexReference() {
