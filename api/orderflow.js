@@ -1,6 +1,6 @@
 'use strict';
 
-const ALLOWED = new Set(['BTCUSDT','ETHUSDT','BNBUSDT','SOLUSDT','XRPUSDT','ADAUSDT','DOGEUSDT','LINKUSDT','AVAXUSDT','LTCUSDT','DOTUSDT','TRXUSDT','SUIUSDT','NEARUSDT']);
+const ALLOWED = new Set(['XAUUSDT','BTCUSDT','ETHUSDT','BNBUSDT','SOLUSDT','XRPUSDT','ADAUSDT','DOGEUSDT','LINKUSDT','AVAXUSDT','LTCUSDT','DOTUSDT','TRXUSDT','SUIUSDT','NEARUSDT']);
 async function json(url) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 7000);
@@ -18,17 +18,18 @@ module.exports = async function handler(req, res) {
   if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return res.status(405).json({ ok: false, error: 'Method not allowed' }); }
   const symbol = String(req.query && req.query.symbol || 'BTCUSDT').toUpperCase();
   if (!ALLOWED.has(symbol)) return res.status(400).json({ ok: false, error: 'Unsupported symbol', supported: Array.from(ALLOWED) });
-  const base = 'https://data-api.binance.vision/api/v3/';
+  const isGold = symbol === 'XAUUSDT';
+  const base = isGold ? 'https://fapi.binance.com/fapi/v1/' : 'https://data-api.binance.vision/api/v3/';
   const futures = 'https://fapi.binance.com/fapi/v1/';
   const results = await Promise.allSettled([
-    json(base + 'depth?symbol=' + symbol + '&limit=20'),
-    json(base + 'aggTrades?symbol=' + symbol + '&limit=100'),
+    json(base + 'depth?symbol=' + symbol + '&limit=100'),
+    json(base + 'aggTrades?symbol=' + symbol + '&limit=1000'),
     json(futures + 'premiumIndex?symbol=' + symbol),
     json(futures + 'openInterest?symbol=' + symbol)
   ]);
   if (results[0].status !== 'fulfilled' || results[1].status !== 'fulfilled') {
     const errors = results.slice(0,2).filter(x=>x.status==='rejected').map(x=>String(x.reason && x.reason.message || x.reason));
-    return res.status(502).json({ ok:false, symbol, error:'Binance spot order book or trades unavailable', details:errors });
+    return res.status(502).json({ ok:false, symbol, error:(isGold?'Binance USD-M gold order book or trades unavailable':'Binance spot order book or trades unavailable'), details:errors });
   }
   const depth = results[0].value, trades = results[1].value;
   const bids = (depth.bids || []).map(x=>({price:+x[0],qty:+x[1]}));
@@ -41,9 +42,9 @@ module.exports = async function handler(req, res) {
   const premium = results[2].status==='fulfilled' ? results[2].value : null;
   const oi = results[3].status==='fulfilled' ? results[3].value : null;
   return res.status(200).json({
-    ok:true, symbol, timestamp:new Date().toISOString(), source:'Binance Spot + USD-M Futures public market data',
+    ok:true, symbol, timestamp:new Date().toISOString(), source:isGold?'Binance USD-M TradFi XAUUSDT futures public market data':'Binance Spot + USD-M Futures public market data',
     book:{bids,asks,bestBid,bestAsk,spread:bestAsk-bestBid,spreadPct:bestBid?((bestAsk-bestBid)/bestBid)*100:null,bidNotional,askNotional,imbalancePct:totalBook?((bidNotional-askNotional)/totalBook)*100:null,lastUpdateId:depth.lastUpdateId},
-    trades:{sampleSize:trades.length,buyQty,sellQty,netTakerQty:buyQty-sellQty,buySharePct:(buyQty+sellQty)?buyQty/(buyQty+sellQty)*100:null,lastTradeTime:trades.length?Math.max(...trades.map(x=>x.T)):null},
+    trades:{sampleSize:trades.length,buyQty,sellQty,netTakerQty:buyQty-sellQty,buySharePct:(buyQty+sellQty)?buyQty/(buyQty+sellQty)*100:null,lastTradeTime:trades.length?Math.max(...trades.map(x=>x.T)):null,items:trades.map(x=>({p:x.p,q:x.q,T:x.T,m:x.m}))},
     futures:{available:!!premium && !!oi,markPrice:premium?Number(premium.markPrice):null,indexPrice:premium?Number(premium.indexPrice):null,fundingRate:premium?Number(premium.lastFundingRate):null,nextFundingTime:premium?Number(premium.nextFundingTime):null,openInterest:oi?Number(oi.openInterest):null},
     coverage:{spotBook:true,aggregatedTrades:true,funding:!!premium,openInterest:!!oi}
   });
