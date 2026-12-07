@@ -10079,7 +10079,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const structure=liquidityFromBars(bars),buffer=Math.max(atr*.15,entry*.0001);
   const pivotLows=[],pivotHighs=[];
   for(let i=Math.max(2,bars.length-16);i<bars.length-2;i++){
-   const x=bars[i];if(bars[i-1].l>x.l||bars[i+1].l<x.l){}else if(bars[i-1].l>x.l&&bars[i+1].l>x.l)pivotLows.push(x.l);
+   const x=bars[i];if(bars[i-1].l>x.l&&bars[i+1].l>x.l)pivotLows.push(x.l);
    if(bars[i-1].h<x.h&&bars[i+1].h<x.h)pivotHighs.push(x.h);
   }
   let stopBase=null,target=null;
