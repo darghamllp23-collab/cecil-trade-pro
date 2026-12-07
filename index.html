@@ -5091,7 +5091,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       if (hit && !force && Date.now() - hit.at < 12000) return hit.pack;
       const candles = await this.fetchCandles(sym, tf, 1000);
       if (!candles.length) throw new Error('لا توجد شموع');
-      if (!this.offset[sym]) await this.calibrate(sym, candles);
+      // XAUUSD historical OHLC must remain provider-native; never shift its history to match spot.
       const off = this.offset[sym] || 0;
       // الصيغة المتوقعة في loadTF: [t, o, h, l, c, v]
       const pack = {
@@ -6752,23 +6752,8 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
         LIVE.startStream();
         setInterval(() => { LIVE.rollBar(); updateCountdown(); }, 250);
         setInterval(renderLiveBadge, 500);
-        // إعادة المعايرة الدورية لسعر الذهب الفوري
-        setInterval(async () => {
-          if (!SYMBOLS[SYM].live.spot) return;
-          try {
-            const r = await jget('https://api.gold-api.com/price/XAU', 8000);
-            const spot = +r.price;
-            const last = chart.raw && chart.raw.length ? chart.raw[chart.raw.length - 1].c : 0;
-            if (!spot || !last) return;
-            const d = spot - last;
-            if (Math.abs(d) / spot > 0.05 || Math.abs(d) < 0.02) return;
-            chart.raw.forEach(k => { k.o += d; k.h += d; k.l += d; k.c += d; });
-            LIVE.offset[SYM] += d;
-            if (LIVE.price != null) LIVE.price += d;
-            chart.candles = chart.type === 'heikin' ? IND.heikin(chart.raw) : chart.raw;
-            chart.recompute(); chart.draw(); updatePrice();
-          } catch (e) {}
-        }, 20000);
+        // Gold spot polling remains on the original fast LIVE.startStream() cadence.
+
       })
       .catch(err => {
         showLoadError('تعذّر تحميل البيانات (' + err.message + '). تحقّق من الاتصال ثم أعد المحاولة.');
