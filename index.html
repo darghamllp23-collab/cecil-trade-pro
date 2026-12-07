@@ -4974,6 +4974,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
     offset: { xau: 0, btc: 0 },
     ws: null, wsOk: false, lastTick: 0, poll: null, retry: null, ping: null,
     price: null, lastBar: null, _raf: 0, _lastBeep: 0,
+    lastGoldQuoteTimestamp: null, _lastGoldStreamTimestamp: null, _lastGoldStreamPrice: null,
     good: {}, srcName: {}, stale: {}, _staleT: null,
 
     async _binance(cfg, tf, limit) {
@@ -5043,10 +5044,18 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
     },
 
     async _goldApiPrice() {
-      // Fetch the spot quote only; historical candles are loaded separately.
-      const d = await jget('/api/market?action=gold-price', 5000);
-      const p = +(d && d.data && d.data.price);
+      // Read the provider timestamp as well as its quote so the chart and
+      // shared stream keep the real source time rather than inventing a tick time.
+      const d = await jget('/api/market?action=gold-price', 3000);
+      const quote = d && d.data;
+      const p = +(quote && quote.price);
       if (!d || !d.ok || !Number.isFinite(p) || p <= 0) throw new Error('Live XAUUSD spot quote unavailable');
+      const sourceTime = Number(quote.timestamp);
+      const parsedTime = quote.fetchedAt ? Date.parse(quote.fetchedAt) : NaN;
+      this.lastGoldQuoteTimestamp = Number.isFinite(sourceTime) && sourceTime > 0
+        ? sourceTime
+        : Number.isFinite(parsedTime) ? Math.floor(parsedTime / 1000) : Math.floor(Date.now() / 1000);
+      this.srcName.xau = quote.source || 'Gold API XAU/USD spot';
       return p;
     },
 
@@ -5192,16 +5201,27 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
         };
       } catch (e) { this.wsOk = false; }
 
-      // شبكة أمان: استطلاع كل ثانية عند غياب الصفقات
+      // Keep the existing fast fallback cadence. Gold uses its own spot
+      // provider, while all accepted updates enter the same onTick/chart path.
       this.poll = setInterval(async () => {
         if (document.hidden) return;
         if (Date.now() - this.lastTick < 700 || this._pb) return;
         this._pb = true;
         try {
           const p = await this.fetchPrice(sym);
-          if (p != null) this.onTick(sym, p, Math.floor(Date.now() / 1000), 0);
+          const tickTime = sym === 'xau' && Number.isFinite(this.lastGoldQuoteTimestamp)
+            ? this.lastGoldQuoteTimestamp : Math.floor(Date.now() / 1000);
+          const duplicateGoldQuote = sym === 'xau' &&
+            this._lastGoldStreamTimestamp === tickTime && this._lastGoldStreamPrice === p;
+          if (p != null && !duplicateGoldQuote) {
+            if (sym === 'xau') {
+              this._lastGoldStreamTimestamp = tickTime;
+              this._lastGoldStreamPrice = p;
+            }
+            this.onTick(sym, p, tickTime, 0);
+          }
         } catch (e) {}
-        this._pb = false;
+        finally { this._pb = false; }
       }, sym === 'xau' ? 750 : 350);
     },
 
