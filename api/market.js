@@ -46,7 +46,7 @@ function rsi(values, period=14) {
   for(let i=period+1;i<values.length;i++){const d=values[i]-values[i-1];up=(up*(period-1)+Math.max(d,0))/period;down=(down*(period-1)+Math.max(-d,0))/period;}
   return down===0?100:100-100/(1+up/down);
 }
-async function goldCandles() {
+async function goldCandles(interval = '1h') {
   const key=process.env.TWELVE_DATA_API_KEY;
   if(key){
     try{
@@ -57,7 +57,7 @@ async function goldCandles() {
       rows.source='Twelve Data XAU/USD 1h'; return rows;
     }catch(e){ /* use public spot history fallback */ }
   }
-  const d=await fetchJson('https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?range=1mo&interval=1h',10000);
+  const d=await fetchJson('https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?range='+ (interval === '1d' ? '1y' : '3mo') +'&interval='+interval',10000);
   const c=d&&d.chart&&d.chart.result&&d.chart.result[0];
   if(!c) throw new Error('No historical XAUUSD spot candles from Yahoo Finance');
   const q=c.indicators&&c.indicators.quote&&c.indicators.quote[0]||{};
@@ -78,13 +78,15 @@ async function goldQuote() {
   const data=await fetchJson('https://api.gold-api.com/price/XAU');
   const price=Number(data.price);
   if(!Number.isFinite(price)||price<=0) throw new Error('Gold API returned an invalid XAU price');
-  let technical=null, candles={status:'unavailable'}, rows=[];
+  let technical=null, candles={status:'unavailable'}, rows=[], dailyRows=[];
   try{
-    rows=await goldCandles();
+    rows=await goldCandles('1h');
     technical=analyzeGold(rows);
     candles={status:'ok',source:technical.source,timeframe:technical.timeframe,count:technical.candleCount,lastCandleAt:technical.lastCandleAt};
   }catch(e){candles={status:'unavailable',error:String(e&&e.message||e)};}
-  return {symbol:'XAUUSD',price,currency:'USD',unit:'troy_ounce',source:'Gold API',freshness:'spot_quote_only',fetchedAt:new Date().toISOString(),note:'سعر الذهب المرجعي منفصل عن التحليل الفني المحسوب من شموع XAUUSD التاريخية.',candles,technical,ohlc:technical?rows.map(x=>({time:x.time,open:x.open,high:x.high,low:x.low,close:x.close,volume:0})):[]};
+  try{dailyRows=await goldCandles('1d');}catch(_){dailyRows=[];}
+  const pack=arr=>arr.map(x=>({time:x.time,open:x.open,high:x.high,low:x.low,close:x.close,volume:0}));
+  return {symbol:'XAUUSD',price,currency:'USD',unit:'troy_ounce',source:'Gold API',freshness:'spot_quote_only',fetchedAt:new Date().toISOString(),note:'سعر الذهب المرجعي منفصل عن التحليل الفني المحسوب من شموع XAUUSD التاريخية.',candles,technical,ohlc:pack(rows),ohlcDaily:pack(dailyRows)};
 }
 async function forexReference() {
   const data = await fetchJson('https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,GBP,JPY,CHF,CAD,AUD,NZD');
