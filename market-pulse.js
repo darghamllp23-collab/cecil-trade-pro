@@ -86,7 +86,45 @@
     let html = '';
     if (crypto && Array.isArray(crypto.items)) html += card('العملات الرقمية', 'Binance · لقطة مباشرة', quoteRows(crypto.items,'crypto'), false);
     else html += card('العملات الرقمية', status(data.crypto), '<p class="cmpMuted">' + esc(data.crypto && data.crypto.error || 'تعذر تحميل البيانات') + '</p>', true);
-    if (gold) html += card('الذهب XAUUSD', 'سعر مرجعي فقط', '<div class="cmpPrice" style="font-size:25px;text-align:start">$' + num(gold.price,2) + '</div><p class="cmpMuted">' + esc(gold.note) + '</p>', false);
+    if (gold) {
+      const t = gold.technical;
+      const analysis = t
+        ? '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0"><b style="font-size:18px;color:' + (t.signal==='شراء'?'#5bd6a0':t.signal==='بيع'?'#ff858e':'#f4c982') + '">' + esc(t.signal) + '</b><span class="cmpTag">' + esc(t.timeframe) + ' · ثقة ' + esc(t.confidence) + '%</span></div><div class="cmpRows"><div class="cmpRow"><span>RSI 14</span><b>' + num(t.indicators.rsi14,2) + '</b><span></span></div><div class="cmpRow"><span>EMA 20 / 50</span><b>' + num(t.indicators.ema20,2) + ' / ' + num(t.indicators.ema50,2) + '</b><span></span></div><div class="cmpRow"><span>MACD</span><b>' + num(t.indicators.macd,4) + '</b><span></span></div><div class="cmpRow"><span>ATR 14</span><b>' + num(t.indicators.atr14,2) + '</b><span></span></div></div>' + (t.entry ? '<p class="cmpMuted">دخول مرجعي: ' + num(t.entry,2) + ' · وقف: ' + num(t.stopLoss,2) + ' · هدف: ' + num(t.takeProfit,2) + '</p>' : '') + '<p class="cmpMuted">' + esc(t.source) + ' · ' + esc(t.candleCount) + ' شمعة · آخر شمعة: ' + esc(t.lastCandleAt) + '</p>'
+        : '<p class="cmpMuted">السعر متاح، لكن لا توجد شموع OHLC كافية لتحليل الذهب حالياً؛ لم يتم إصدار توصية. ' + esc(gold.candles && gold.candles.error || '') + '</p>';
+      html += card('الذهب XAUUSD', t ? 'تحليل فني فعلي' : 'سعر فقط · التحليل متوقف', '<div class="cmpPrice" style="font-size:25px;text-align:start">
+    else html += card('الذهب XAUUSD', status(data.gold), '<p class="cmpMuted">' + esc(data.gold && data.gold.error || 'تعذر تحميل السعر') + '</p>', true);
+    if (fx && fx.rates) {
+      const rows = Object.entries(fx.rates).map(([k,v]) => ({symbol:'USD / '+k,price:v}));
+      html += card('الفوركس', 'ECB · مرجع يومي', quoteRows(rows,'fx'), false) + '<p class="cmpMuted" style="grid-column:1/-1">تاريخ سعر الصرف: ' + esc(fx.date) + ' — ليست أسعار تنفيذ أو بث تيكات.</p>';
+    } else html += card('الفوركس', status(data.forex), '<p class="cmpMuted">' + esc(data.forex && data.forex.error || 'تعذر تحميل أسعار الصرف') + '</p>', true);
+    if (stocks && Array.isArray(stocks.items)) html += card('الأسهم وصناديق المؤشرات', 'Twelve Data', quoteRows(stocks.items,'stocks'), false);
+    else html += card('الأسهم وصناديق المؤشرات', 'يتطلب مفتاح API', '<p class="cmpMuted">' + esc(data.stocks && data.stocks.error || 'اربط TWELVE_DATA_API_KEY في Vercel Production لتفعيل الأسعار والشموع.') + '</p>', true);
+    $('cmpBody').innerHTML = html;
+    const count = payload && payload.coverage ? payload.coverage.available + '/' + payload.coverage.total : '—';
+    $('cmpStatus').textContent = 'تغطية المصادر: ' + count + ' · آخر جلب: ' + new Date(payload.timestamp || Date.now()).toLocaleString();
+  }
+  async function refresh() {
+    $('cmpStatus').textContent = 'جارٍ جلب بيانات الأسواق…';
+    $('cmpRefresh').disabled = true;
+    try {
+      const response = await fetch('/api/market?action=all', {cache:'no-store', headers:{'accept':'application/json'}});
+      const payload = await response.json();
+      if (!response.ok && !payload.data) throw new Error(payload.error || 'HTTP ' + response.status);
+      render(payload);
+    } catch (error) {
+      $('cmpBody').innerHTML = card('تعذر تحديث البيانات','خطأ', '<p class="cmpMuted">' + esc(error.message) + '</p>', true);
+      $('cmpStatus').textContent = 'فشل الاتصال بواجهة بيانات الأسواق.';
+    } finally { $('cmpRefresh').disabled = false; }
+  }
+  function open() { overlay.classList.add('open'); overlay.setAttribute('aria-hidden','false'); refresh(); }
+  function close() { overlay.classList.remove('open'); overlay.setAttribute('aria-hidden','true'); }
+  button.addEventListener('click', open);
+  $('cmpClose').addEventListener('click', close);
+  $('cmpRefresh').addEventListener('click', refresh);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && overlay.classList.contains('open')) close(); });
+})(); + num(gold.price,2) + '</div>' + analysis, !t);
+    }
     else html += card('الذهب XAUUSD', status(data.gold), '<p class="cmpMuted">' + esc(data.gold && data.gold.error || 'تعذر تحميل السعر') + '</p>', true);
     if (fx && fx.rates) {
       const rows = Object.entries(fx.rates).map(([k,v]) => ({symbol:'USD / '+k,price:v}));
