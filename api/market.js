@@ -57,7 +57,7 @@ async function goldCandles(interval = '1h') {
       rows.source='Twelve Data XAU/USD 1h'; return rows;
     }catch(e){ /* use public spot history fallback */ }
   }
-  const d=await fetchJson('https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?range='+ (interval === '1d' ? '1y' : '3mo') +'&interval='+interval',10000);
+  const d=await fetchJson('https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?range='+ (interval === '1d' ? '1y' : '3mo') +'&interval='+interval,10000);
   const c=d&&d.chart&&d.chart.result&&d.chart.result[0];
   if(!c) throw new Error('No historical XAUUSD spot candles from Yahoo Finance');
   const q=c.indicators&&c.indicators.quote&&c.indicators.quote[0]||{};
