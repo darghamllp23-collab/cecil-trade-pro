@@ -10077,15 +10077,19 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const bars=lastBars,entry=lastAnalysis.last,atr=lastAnalysis.atr;
   if(!(entry>0&&atr>0&&Number.isFinite(atr))||bars.length<20)throw new Error('بيانات السعر أو ATR غير كافية لخطة هيكلية');
   const structure=liquidityFromBars(bars),buffer=Math.max(atr*.15,entry*.0001);
-  const recent=bars.slice(-15,-1),prior=bars.slice(-16,-1);
+  const pivotLows=[],pivotHighs=[];
+  for(let i=Math.max(2,bars.length-16);i<bars.length-2;i++){
+   const x=bars[i];if(bars[i-1].l>x.l||bars[i+1].l<x.l){}else if(bars[i-1].l>x.l&&bars[i+1].l>x.l)pivotLows.push(x.l);
+   if(bars[i-1].h<x.h&&bars[i+1].h<x.h)pivotHighs.push(x.h);
+  }
   let stopBase=null,target=null;
   if(side==='BUY'){
-   const lows=[structure.support?.price,structure.demand?.low,...recent.map(x=>x.l)].filter(x=>Number.isFinite(x)&&x<entry);
+   const lows=[structure.support?.price,structure.demand?.low,...pivotLows].filter(x=>Number.isFinite(x)&&x<entry);
    stopBase=lows.length?Math.max(...lows):null;
    const targets=[structure.resistance?.price,structure.hi].filter(x=>Number.isFinite(x)&&x>entry);
    target=targets.length?Math.min(...targets):null;
   }else{
-   const highs=[structure.resistance?.price,structure.supply?.high,...recent.map(x=>x.h)].filter(x=>Number.isFinite(x)&&x>entry);
+   const highs=[structure.resistance?.price,structure.supply?.high,...pivotHighs].filter(x=>Number.isFinite(x)&&x>entry);
    stopBase=highs.length?Math.min(...highs):null;
    const targets=[structure.support?.price,structure.lo].filter(x=>Number.isFinite(x)&&x<entry);
    target=targets.length?Math.max(...targets):null;
