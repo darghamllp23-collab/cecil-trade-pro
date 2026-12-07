@@ -47,22 +47,47 @@ function rsi(values, period=14) {
   return down===0?100:100-100/(1+up/down);
 }
 async function goldCandles(interval = '1h') {
-  const key=process.env.TWELVE_DATA_API_KEY;
-  if(key){
-    try{
-      const p=new URLSearchParams({symbol:'XAU/USD',interval:'1h',outputsize:'200',apikey:key});
-      const d=await fetchJson('https://api.twelvedata.com/time_series?'+p.toString(),10000);
-      if(d.status==='error'||!Array.isArray(d.values)) throw new Error(d.message||'Twelve Data candle feed unavailable');
-      const rows=d.values.map(x=>({time:x.datetime,open:+x.open,high:+x.high,low:+x.low,close:+x.close})).filter(x=>[x.open,x.high,x.low,x.close].every(Number.isFinite)).reverse();
-      rows.source='Twelve Data XAU/USD 1h'; return rows;
-    }catch(e){ /* use public spot history fallback */ }
+  const intervalName = interval === '1d' ? '1d' : '1h';
+  const range = intervalName === '1d' ? '1y' : '3mo';
+  const key = process.env.TWELVE_DATA_API_KEY;
+  if (key) {
+    try {
+      const p = new URLSearchParams({ symbol: 'XAU/USD', interval: intervalName, outputsize: '200', apikey: key });
+      const d = await fetchJson('https://api.twelvedata.com/time_series?' + p.toString(), 10000);
+      if (d.status === 'error' || !Array.isArray(d.values)) throw new Error(d.message || 'Twelve Data candle feed unavailable');
+      const rows = d.values.map(x => ({ time: x.datetime, open: +x.open, high: +x.high, low: +x.low, close: +x.close }))
+        .filter(x => [x.open, x.high, x.low, x.close].every(Number.isFinite) && x.low > 0 && x.high >= x.low).reverse();
+      if (rows.length >= 20) { rows.source = 'Twelve Data XAU/USD ' + intervalName; return rows; }
+    } catch (_) { /* try public historical providers below */ }
   }
-  const d=await fetchJson('https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?range='+ (interval === '1d' ? '1y' : '3mo') +'&interval='+interval,10000);
-  const c=d&&d.chart&&d.chart.result&&d.chart.result[0];
-  if(!c) throw new Error('No historical XAUUSD spot candles from Yahoo Finance');
-  const q=c.indicators&&c.indicators.quote&&c.indicators.quote[0]||{};
-  const rows=(c.timestamp||[]).map((t,i)=>({time:new Date(t*1000).toISOString(),open:Number((q.open||[])[i]),high:Number((q.high||[])[i]),low:Number((q.low||[])[i]),close:Number((q.close||[])[i])})).filter(x=>[x.open,x.high,x.low,x.close].every(Number.isFinite)&&x.low>0&&x.high>=x.low);
-  rows.source='Yahoo Finance XAUUSD=X 1h'; return rows;
+  try {
+    const d = await fetchJson('https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?range=' + range + '&interval=' + intervalName, 10000);
+    const c = d && d.chart && d.chart.result && d.chart.result[0];
+    if (!c) throw new Error('Yahoo Finance returned no XAUUSD chart');
+    const q = c.indicators && c.indicators.quote && c.indicators.quote[0] || {};
+    const rows = (c.timestamp || []).map((t, i) => ({
+      time: new Date(t * 1000).toISOString(),
+      open: Number((q.open || [])[i]), high: Number((q.high || [])[i]),
+      low: Number((q.low || [])[i]), close: Number((q.close || [])[i])
+    })).filter(x => [x.open, x.high, x.low, x.close].every(Number.isFinite) && x.low > 0 && x.high >= x.low);
+    if (rows.length < 20) throw new Error('Yahoo Finance returned fewer than 20 valid XAUUSD candles');
+    rows.source = 'Yahoo Finance XAUUSD=X ' + intervalName;
+    return rows;
+  } catch (yahooError) {
+    const d = await fetchJson('https://xaus.com/api/v1/chart?symbol=xau&range=' + range + '&interval=' + intervalName, 10000);
+    const points = Array.isArray(d.points) ? d.points : Array.isArray(d.data && d.data.points) ? d.data.points : Array.isArray(d.candles) ? d.candles : [];
+    const rows = points.map(x => ({
+      time: typeof x.t === 'number' ? new Date(x.t * 1000).toISOString() : String(x.t || x.time || ''),
+      open: Number(x.o ?? x.open), high: Number(x.h ?? x.high),
+      low: Number(x.l ?? x.low), close: Number(x.c ?? x.close),
+      volume: Number(x.v ?? x.volume ?? 0)
+    })).filter(x => x.time && [x.open, x.high, x.low, x.close].every(Number.isFinite) && x.low > 0 && x.high >= x.low);
+    if (rows.length < 20) throw new Error('XAUUSD historical candles unavailable: Yahoo: ' + String(yahooError && yahooError.message || yahooError) + '; XAUS returned ' + rows.length + ' valid candles');
+    rows.source = 'XAUS chart API XAU ' + intervalName;
+    rows.dataState = d.data_state || null;
+    rows.updatedAt = d.updated_at || null;
+    return rows;
+  }
 }
 function analyzeGold(rows) {
   if(rows.length<60) throw new Error('At least 60 valid XAUUSD hourly candles are required; signal withheld');
