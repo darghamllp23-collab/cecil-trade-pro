@@ -2494,6 +2494,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       this.drawGrid();
       this.drawCandles();
       this.drawSatiMarketMap();
+      this.drawSatiFlowPro();
       this.drawOverlays();
       this.drawSatiLevels();
       this.drawTrades();
@@ -2879,6 +2880,99 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       ctx.fillStyle='rgba(3,9,18,.9)';ctx.fillRect(L.plotL+5,L.plotT+5,legendW,20);
       ctx.strokeStyle='#334155';ctx.strokeRect(L.plotL+5,L.plotT+5,legendW,20);
       ctx.fillStyle='#e2e8f0';ctx.fillText(legend,L.plotL+12,L.plotT+15,legendW-14);ctx.restore();
+    }
+
+
+    drawSatiFlowPro() {
+      const c=this.candles,L=this.L,ctx=this.ctx,state=window.__CECIL_CHART_STATE__?.(),flow=window.__SATI_ORDERFLOW__;
+      if(!state||!c.length||!L)return;
+      const end=this.replayTo==null?Math.max(0,this.lastIdx-1):Math.min(this.lastIdx,this.replayTo);
+      const i0=Math.max(2,Math.floor(this.from)),i1=Math.min(end,Math.ceil(this.to)),visibleW=L.plotR-L.plotL;
+      if(i1-i0<8)return;
+      const tag=(txt,x,y,color,bg='rgba(3,9,18,.94)')=>{
+        ctx.font='bold 10px Arial,sans-serif';const w=Math.min(visibleW-8,ctx.measureText(txt).width+12),bx=Math.max(L.plotL+3,Math.min(L.plotR-w-3,x)),by=Math.max(L.plotT+2,Math.min(L.mainB-17,y-8));
+        ctx.fillStyle=bg;ctx.fillRect(bx,by,w,17);ctx.strokeStyle=color;ctx.strokeRect(bx,by,w,17);ctx.fillStyle=color;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,bx+w/2,by+8.5);
+      };
+      ctx.save();ctx.beginPath();ctx.rect(L.plotL,L.plotT,visibleW,L.mainB-L.plotT);ctx.clip();
+
+      // Premium / discount dealing range from recent completed candles.
+      const rangeStart=Math.max(0,end-79);let rh=-Infinity,rl=Infinity;
+      for(let i=rangeStart;i<=end;i++){rh=Math.max(rh,c[i].h);rl=Math.min(rl,c[i].l)}
+      if(Number.isFinite(rh)&&Number.isFinite(rl)&&rh>rl){
+        const mid=(rh+rl)/2,yH=this.y(rh),yM=this.y(mid),yL=this.y(rl);
+        ctx.fillStyle='rgba(251,113,133,.045)';ctx.fillRect(L.plotL,Math.max(L.plotT,yH),visibleW,Math.max(0,Math.min(L.mainB,yM)-Math.max(L.plotT,yH)));
+        ctx.fillStyle='rgba(52,211,153,.045)';ctx.fillRect(L.plotL,Math.max(L.plotT,yM),visibleW,Math.max(0,Math.min(L.mainB,yL)-Math.max(L.plotT,yM)));
+        ctx.strokeStyle='#a78bfa';ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(L.plotL,yM);ctx.lineTo(L.plotR,yM);ctx.stroke();ctx.setLineDash([]);
+        tag('PREMIUM',L.plotL+5,L.plotT+30,'#fb7185');tag('50% EQ',L.plotR-62,yM,'#c4b5fd');tag('DISCOUNT',L.plotL+5,L.mainB-25,'#34d399');
+      }
+
+      // Fair Value Gaps and order blocks, based on closed OHLC candles only.
+      const zones=[];
+      for(let i=Math.max(2,i0-35);i<=i1;i++){
+        const a=c[i-2],b=c[i-1],k=c[i];
+        if(a.h<k.l)zones.push({i,lo:a.h,hi:k.l,dir:'bull',kind:'FVG'});
+        if(a.l>k.h)zones.push({i,lo:k.h,hi:a.l,dir:'bear',kind:'FVG'});
+        const body=Math.abs(b.c-b.o),avgRange=Math.max(1e-12,(b.h-b.l));
+        if(body>=avgRange*.62&&k.c>b.h&&b.c<b.o)zones.push({i:i-1,lo:b.l,hi:b.o,dir:'bull',kind:'OB'});
+        if(body>=avgRange*.62&&k.c<b.l&&b.c>b.o)zones.push({i:i-1,lo:b.o,hi:b.h,dir:'bear',kind:'OB'});
+      }
+      const selected=zones.filter(z=>z.i>=Math.max(0,i0-45)).slice(-12);
+      for(const z of selected){
+        const x=Math.max(L.plotL,this.x(z.i)),y1=this.y(z.hi),y2=this.y(z.lo),top=Math.max(L.plotT,Math.min(y1,y2)),bottom=Math.min(L.mainB,Math.max(y1,y2));
+        if(bottom<=top||top>=L.mainB||bottom<=L.plotT)continue;
+        const col=z.dir==='bull'?'rgba(52,211,153,.13)':'rgba(251,113,133,.13)',edge=z.dir==='bull'?'#34d399':'#fb7185';
+        ctx.fillStyle=col;ctx.fillRect(x,top,Math.max(0,L.plotR-x),bottom-top);ctx.strokeStyle=edge;ctx.lineWidth=1;ctx.setLineDash(z.kind==='OB'?[2,3]:[5,3]);ctx.strokeRect(x,top,Math.max(0,L.plotR-x),bottom-top);ctx.setLineDash([]);
+        const broken=z.dir==='bull'?c.slice(z.i+1,end+1).some(q=>q.c<z.lo):c.slice(z.i+1,end+1).some(q=>q.c>z.hi);
+        if(broken&&z.kind==='OB')tag('BREAKER '+(z.dir==='bull'?'↓':'↑'),Math.max(x,L.plotR-95),(top+bottom)/2,edge);
+        else if(z.kind==='OB')tag((z.dir==='bull'?'طلب OB':'عرض OB'),Math.max(x,L.plotR-90),(top+bottom)/2,edge);
+        else tag(z.dir==='bull'?'FVG صاعد':'FVG هابط',Math.max(x,L.plotR-90),(top+bottom)/2,edge);
+      }
+
+      // Order-book heat bands: a snapshot of resting liquidity, never represented as executed volume.
+      const fresh=this.replayTo==null&&flow&&flow.sym===state.sym&&flow.tf===state.tf&&(Date.now()-flow.at)<90000;
+      if(fresh&&Array.isArray(flow.bidWalls)&&Array.isArray(flow.askWalls)){
+        const walls=[...flow.bidWalls.slice(0,5).map(w=>({...w,side:'BID',color:'#34d399'})),...flow.askWalls.slice(0,5).map(w=>({...w,side:'ASK',color:'#fb7185'}))];
+        const maxUsd=Math.max(1,...walls.map(w=>w.usd||0));
+        for(const w of walls){const y=this.y(w.price);if(y<L.plotT||y>L.mainB)continue;const strength=Math.max(.08,Math.min(.32,(w.usd||0)/maxUsd*.32)),x=L.plotR- Math.max(35,visibleW*.42);
+          ctx.fillStyle=w.side==='BID'?'rgba(52,211,153,'+strength+')':'rgba(251,113,133,'+strength+')';ctx.fillRect(x,y-3,L.plotR-x,6);
+          ctx.strokeStyle=w.color;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(L.plotR,y);ctx.stroke();
+          if(w.usd>=maxUsd*.55){const money=w.usd>=1e6?(w.usd/1e6).toFixed(1)+'M':(w.usd/1e3).toFixed(0)+'K';tag(w.side+' WALL $'+money,x,y-10,w.color)}
+        }
+      }
+
+      // Footprint delta marks by candle from recent aggregated executed trades.
+      const fp=fresh&&Array.isArray(flow.footprint)?flow.footprint:null;
+      if(fp&&this.type==='candles'){
+        for(let i=i0;i<=i1;i++){const d=fp[i];if(!d||!(d.buy+d.sell>0))continue;const x=this.x(i),y=this.y(c[i].h)-8,delta=d.buy-d.sell,ratio=Math.abs(delta)/(d.buy+d.sell);
+          if(ratio<.12)continue;ctx.fillStyle=delta>0?'rgba(52,211,153,.92)':'rgba(251,113,133,.92)';ctx.beginPath();ctx.arc(x,y,Math.min(5,2+ratio*3),0,Math.PI*2);ctx.fill();
+        }
+      }
+
+      // RSI swing divergence labels; pivots use closed candles and local 3-bar confirmation.
+      const rsiAt=(idx)=>{
+        if(idx<14)return NaN;let gain=0,loss=0;for(let j=idx-13;j<=idx;j++){const d=c[j].c-c[j-1].c;if(d>0)gain+=d;else loss-=d}
+        return loss===0?100:100-100/(1+gain/loss);
+      };
+      const pivH=[],pivL=[];
+      for(let i=Math.max(3,end-70);i<=end-3;i++){let ph=true,pl=true;for(let j=1;j<=3;j++){if(c[i].h<=c[i-j].h||c[i].h<c[i+j].h)ph=false;if(c[i].l>=c[i-j].l||c[i].l>c[i+j].l)pl=false}if(ph)pivH.push(i);if(pl)pivL.push(i)}
+      if(pivH.length>=2){const a=pivH[pivH.length-2],b=pivH[pivH.length-1];if(c[b].h>c[a].h&&rsiAt(b)<rsiAt(a))tag('دايفرجنس هابط RSI',this.x(b)-55,this.y(c[b].h)-30,'#fb7185')}
+      if(pivL.length>=2){const a=pivL[pivL.length-2],b=pivL[pivL.length-1];if(c[b].l<c[a].l&&rsiAt(b)>rsiAt(a))tag('دايفرجنس صاعد RSI',this.x(b)-55,this.y(c[b].l)+30,'#34d399')}
+      ctx.restore();
+
+      // Compact CVD strip at the lower edge of the chart, based only on the fetched trade sample.
+      if(fresh&&Array.isArray(flow.cvd)&&flow.cvd.length){
+        const vals=flow.cvd.slice(Math.max(0,i0),Math.min(flow.cvd.length,i1+1)).filter(Number.isFinite);
+        if(vals.length>2){const mn=Math.min(...vals),mx=Math.max(...vals),span=Math.max(1,mx-mn),top=L.mainB-24,bottom=L.mainB-7;
+          ctx.save();ctx.fillStyle='rgba(3,9,18,.9)';ctx.fillRect(L.plotL+4,top-10,Math.min(145,visibleW-8),29);ctx.font='bold 9px Arial,sans-serif';ctx.fillStyle='#c4b5fd';ctx.textAlign='left';ctx.fillText('CVD · عينة الصفقات',L.plotL+9,top-3);
+          ctx.strokeStyle='#a78bfa';ctx.lineWidth=1.4;ctx.beginPath();let started=false;
+          for(let i=Math.max(0,i0);i<=Math.min(i1,flow.cvd.length-1);i++){const v=flow.cvd[i];if(!Number.isFinite(v))continue;const x=this.x(i),y=bottom-(v-mn)/span*(bottom-top);if(!started){ctx.moveTo(x,y);started=true}else ctx.lineTo(x,y)}
+          ctx.stroke();ctx.restore();
+        }
+      }
+      // In-chart legend.
+      ctx.save();ctx.font='9px Arial,sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
+      const legend='Footprint Δ  ·  CVD عينة  ·  Heatmap دفتر  ·  OB/FVG  ·  Premium/Discount  ·  RSI Div';
+      const w=Math.min(visibleW-10,ctx.measureText(legend).width+12);ctx.fillStyle='rgba(3,9,18,.9)';ctx.fillRect(L.plotL+5,L.plotT+28,w,16);ctx.fillStyle='#e2e8f0';ctx.fillText(legend,L.plotL+10,L.plotT+36,w-10);ctx.restore();
     }
 
     drawSatiLevels() {
@@ -10171,7 +10265,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const state=window.__CECIL_CHART_STATE__?.(),sym=state?.sym||currentSym(),tf=state?.tf||currentTf();
   if(!sym)return;
   if(sym==='xau'){
-   window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd:null,sellUsd:null,askWalls:[],bidWalls:[],unavailable:'لا يوجد مصدر موحد لصفقات الذهب الفوري؛ تُعرض بنية السعر فقط.'};
+   window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd:null,sellUsd:null,askWalls:[],bidWalls:[],footprint:[],cvd:[],unavailable:'لا يوجد مصدر موحد لصفقات الذهب الفوري؛ لا يمكن بناء Footprint أو CVD منفذ موثوق.'};
    if(window.__chart)window.__chart.draw();return;
   }
   const pairs={btc:'BTCUSDT',eth:'ETHUSDT',bnb:'BNBUSDT',sol:'SOLUSDT',xrp:'XRPUSDT',ada:'ADAUSDT',doge:'DOGEUSDT',link:'LINKUSDT',avax:'AVAXUSDT',ltc:'LTCUSDT',dot:'DOTUSDT',trx:'TRXUSDT',sui:'SUIUSDT',near:'NEARUSDT'};
@@ -10184,13 +10278,27 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    ]);
    const current=window.__CECIL_CHART_STATE__?.();if(current&&(current.sym!==sym||current.tf!==tf))return;
    const book=results[0].status==='fulfilled'?results[0].value:null,tape=results[1].status==='fulfilled'?results[1].value:null;
-   const walls=rows=>Array.isArray(rows)?rows.map(x=>({price:+x[0],qty:+x[1],usd:(+x[0])*(+x[1])})).filter(x=>Number.isFinite(x.price)&&Number.isFinite(x.usd)&&x.price>0&&x.usd>0).sort((a,b)=>b.usd-a.usd).slice(0,2):[];
+   const walls=rows=>Array.isArray(rows)?rows.map(x=>({price:+x[0],qty:+x[1],usd:(+x[0])*(+x[1])})).filter(x=>Number.isFinite(x.price)&&Number.isFinite(x.usd)&&x.price>0&&x.usd>0).sort((a,b)=>b.usd-a.usd).slice(0,8):[];
    const bidWalls=book?walls(book.bids):[],askWalls=book?walls(book.asks):[];
    let buyUsd=0,sellUsd=0,buyCount=0,sellCount=0;
-   if(Array.isArray(tape))for(const x of tape){const value=(+x.p)*(+x.q);if(!(value>0&&Number.isFinite(value)))continue;if(x.m===true){sellUsd+=value;sellCount++}else{buyUsd+=value;buyCount++}}
-   window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd,sellUsd,buyCount,sellCount,bidWalls,askWalls,bookOk:!!book,tapeOk:Array.isArray(tape),bookError:results[0].status==='rejected'?String(results[0].reason?.message||results[0].reason):'',tapeError:results[1].status==='rejected'?String(results[1].reason?.message||results[1].reason):''};
+   const footprint=Array.from({length:window.__chart?.candles?.length||0},()=>({buy:0,sell:0,count:0}));
+   const bars=window.__chart?.candles||[];
+   if(Array.isArray(tape))for(const x of tape){
+    const value=(+x.p)*(+x.q),stamp=+(x.T??x.E??x.time);
+    if(!(value>0&&Number.isFinite(value)))continue;
+    const buyerInitiated=x.m!==true;
+    if(buyerInitiated){buyUsd+=value;buyCount++}else{sellUsd+=value;sellCount++}
+    if(bars.length&&Number.isFinite(stamp)){
+      let lo=0,hi=bars.length-1,found=-1;
+      while(lo<=hi){const mid=(lo+hi)>>1;if(+bars[mid].t<=stamp){found=mid;lo=mid+1}else hi=mid-1}
+      if(found>=0){const next=bars[found+1]?.t;if(next==null||stamp<+next){footprint[found][buyerInitiated?'buy':'sell']+=value;footprint[found].count++}}
+    }
+   }
+   const cvd=Array(bars.length).fill(NaN);let cumulative=0;
+   for(let i=0;i<bars.length;i++){const d=footprint[i];if(d&&d.buy+d.sell>0)cumulative+=d.buy-d.sell;cvd[i]=cumulative}
+   window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd,sellUsd,buyCount,sellCount,bidWalls,askWalls,footprint,cvd,bookOk:!!book,tapeOk:Array.isArray(tape),bookError:results[0].status==='rejected'?String(results[0].reason?.message||results[0].reason):'',tapeError:results[1].status==='rejected'?String(results[1].reason?.message||results[1].reason):''};
    if(window.__chart)window.__chart.draw();
-  }catch(e){window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd:null,sellUsd:null,bidWalls:[],askWalls:[],error:e.message};if(window.__chart)window.__chart.draw()}
+  }catch(e){window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd:null,sellUsd:null,bidWalls:[],askWalls:[],footprint:[],cvd:[],error:e.message};if(window.__chart)window.__chart.draw()}
   finally{orderFlowBusy=false}
  }
  function getRiskPlan(side){
