@@ -4928,6 +4928,47 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       .finally(() => clearTimeout(t));
   }
 
+  // CecilStream v1: shared in-page market event bus for chart, Sati and UI modules.
+  (function (w) {
+    const listeners = new Map(), latest = new Map();
+    let sequence = 0, published = 0, listenerErrors = 0;
+    function publish(tick) {
+      if (!tick || typeof tick.symbol !== 'string' || !Number.isFinite(+tick.price) || +tick.price <= 0) return false;
+      const item = Object.freeze({
+        symbol: tick.symbol, price: +tick.price,
+        timestamp: Number.isFinite(+tick.timestamp) ? +tick.timestamp : Math.floor(Date.now() / 1000),
+        receivedAt: Number.isFinite(+tick.receivedAt) ? +tick.receivedAt : Date.now(),
+        size: Number.isFinite(+tick.size) ? +tick.size : 0,
+        source: String(tick.source || 'market-feed'), sequence: ++sequence
+      });
+      latest.set(item.symbol, item); published++;
+      const set = listeners.get(item.symbol);
+      if (set) for (const fn of Array.from(set)) { try { fn(item); } catch (e) { listenerErrors++; } }
+      try { w.dispatchEvent(new CustomEvent('cecil:tick', { detail: item })); } catch (e) {}
+      return true;
+    }
+    function subscribe(symbol, handler, options) {
+      if (typeof symbol !== 'string' || typeof handler !== 'function') return () => {};
+      let set = listeners.get(symbol);
+      if (!set) listeners.set(symbol, set = new Set());
+      set.add(handler);
+      const last = latest.get(symbol);
+      if ((!options || options.immediate !== false) && last) { try { handler(last); } catch (e) { listenerErrors++; } }
+      let active = true;
+      return function unsubscribe() {
+        if (!active) return;
+        active = false; set.delete(handler);
+        if (!set.size) listeners.delete(symbol);
+      };
+    }
+    w.CecilStream = Object.freeze({
+      version: 1, publish, subscribe,
+      getLatest: symbol => latest.get(symbol) || null,
+      getSnapshot: () => Array.from(latest.values()),
+      stats: () => ({ version: 1, symbols: latest.size, subscribers: Array.from(listeners.values()).reduce((n, s) => n + s.size, 0), published, listenerErrors, sequence })
+    });
+  })(window);
+
   const LIVE = window.__LIVE = {
     cache: {},          // sym|tf -> { pack, at }
     offset: { xau: 0, btc: 0 },
@@ -5252,6 +5293,8 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       if (p < last.l) last.l = p;
       last.v += size || 0;
       this.price = p;
+      // Fan out each accepted tick once; subscribers reuse this feed.
+      if (window.CecilStream) window.CecilStream.publish({ symbol: sym, price: p, timestamp: ts, receivedAt: Date.now(), size: size || 0, source: this.srcName[sym] || (sym === 'xau' ? 'gold-spot' : 'exchange-stream') });
 
       if (chart.type === 'heikin') chart.candles = IND.heikin(chart.raw);
       else chart.candles = chart.raw;
