@@ -121,11 +121,19 @@ function analyzeGold(rows, timeframe = '1h') {
   const sell=c.close<e20&&e20<e50&&macd<0&&strength<50;
   return {timeframe,candleCount:rows.length,lastCandleAt:c.time,price:c.close,signal:buy?'شراء':sell?'بيع':'انتظار',confidence:buy||sell?Math.round(50+Math.min(35,Math.abs(strength-50)*.7)):0,entry:buy||sell?+c.close.toFixed(2):null,stopLoss:buy?+(c.close-1.5*atr).toFixed(2):sell?+(c.close+1.5*atr).toFixed(2):null,takeProfit:buy?+(c.close+3*atr).toFixed(2):sell?+(c.close-3*atr).toFixed(2):null,indicators:{rsi14:+strength.toFixed(2),ema20:+e20.toFixed(2),ema50:+e50.toFixed(2),macd:+macd.toFixed(4),atr14:+atr.toFixed(2)},source:rows.source,rules:'EMA20/EMA50 + MACD + RSI؛ وقف 1.5×ATR وهدف 3×ATR. إشارة تعليمية وليست ضماناً.'};
 }
+async function goldSpotQuote() {
+  const data = await fetchJson('https://api.gold-api.com/price/XAU', 4500);
+  const price = Number(data && data.price);
+  if (!Number.isFinite(price) || price <= 0) throw new Error('Gold API returned an invalid XAU spot price');
+  return {
+    symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce',
+    source: 'Gold API', freshness: 'live_spot', fetchedAt: new Date().toISOString()
+  };
+}
 async function goldQuote(interval = '1h') {
-  // Fetch the spot quote and historical candles concurrently. The previous
-  // sequential provider chain could exceed Vercel Hobby's function duration.
+  // The chart endpoint loads candles; the live-price endpoint below does not.
   const [quoteResult, candleResult] = await Promise.allSettled([
-    fetchJson('https://api.gold-api.com/price/XAU', 4500),
+    goldSpotQuote(),
     goldCandles(interval)
   ]);
   if (quoteResult.status !== 'fulfilled') {
@@ -216,15 +224,20 @@ async function settle(fn) {
   catch (error) { return { status: 'unavailable', error: String(error && error.message || error) }; }
 }
 module.exports = async function handler(req, res) {
-  res.setHeader('Cache-Control', 's-maxage=10, stale-while-revalidate=30');
+  const action = String(req.query && req.query.action || 'all').toLowerCase();
+  // Live XAUUSD spot quotes must not sit behind the 10-second shared cache.
+  res.setHeader('Cache-Control', action === 'gold-price' ? 'no-store, max-age=0, must-revalidate' : 's-maxage=10, stale-while-revalidate=30');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return res.status(405).json({ error: 'Method not allowed' }); }
-  const action = String(req.query && req.query.action || 'all').toLowerCase();
   const interval = String(req.query && req.query.interval || '1h').toLowerCase();
   const jobs = { crypto: cryptoQuotes, gold: () => goldQuote(interval), forex: forexReference, stocks: stockSnapshots };
-  if (action === 'health') return res.status(200).json({ ok: true, service: 'cecil-market-api', version: '1.0.0', providers: Object.keys(jobs), timestamp: new Date().toISOString() });
-  if (action !== 'all' && !jobs[action]) return res.status(400).json({ error: 'Unsupported action', supported: ['all', ...Object.keys(jobs), 'health'] });
+  if (action === 'health') return res.status(200).json({ ok: true, service: 'cecil-market-api', version: '1.0.0', providers: [...Object.keys(jobs), 'gold-price'], timestamp: new Date().toISOString() });
+  if (action === 'gold-price') {
+    const result = await settle(goldSpotQuote);
+    return res.status(result.status === 'ok' ? 200 : 502).json({ ok: result.status === 'ok', action, timestamp: new Date().toISOString(), ...result });
+  }
+  if (action !== 'all' && !jobs[action]) return res.status(400).json({ error: 'Unsupported action', supported: ['all', ...Object.keys(jobs), 'gold-price', 'health'] });
   if (action !== 'all') {
     const result = await settle(jobs[action]);
     return res.status(result.status === 'ok' ? 200 : 502).json({ ok: result.status === 'ok', action, timestamp: new Date().toISOString(), ...result });
