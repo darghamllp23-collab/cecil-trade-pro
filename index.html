@@ -10388,10 +10388,20 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const marketBase=isGold?'https://fapi.binance.com/fapi/v1/':'https://data-api.binance.vision/api/v3/';
   try{
    const pull=async url=>{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
-   const results=await Promise.allSettled([
-    pull(marketBase+'depth?symbol='+pair+'&limit=100'),
-    pull(marketBase+'aggTrades?symbol='+pair+'&limit=1000')
-   ]);
+   let results;
+   if(isGold){
+    const snapshot=await pull('/api/orderflow?symbol='+encodeURIComponent(pair));
+    if(!snapshot||!snapshot.ok||snapshot.symbol!==pair)throw new Error(snapshot?.error||'Gold futures order-flow proxy returned invalid data');
+    results=[
+     {status:'fulfilled',value:{bids:(snapshot.book?.bids||[]).map(x=>[x.price,x.qty]),asks:(snapshot.book?.asks||[]).map(x=>[x.price,x.qty])}},
+     {status:'fulfilled',value:Array.isArray(snapshot.trades?.items)?snapshot.trades.items:[]}
+    ];
+   }else{
+    results=await Promise.allSettled([
+     pull(marketBase+'depth?symbol='+pair+'&limit=100'),
+     pull(marketBase+'aggTrades?symbol='+pair+'&limit=1000')
+    ]);
+   }
    const current=window.__CECIL_CHART_STATE__?.();if(current&&(current.sym!==sym||current.tf!==tf))return;
    const book=results[0].status==='fulfilled'?results[0].value:null,tape=results[1].status==='fulfilled'?results[1].value:null;
    const walls=rows=>Array.isArray(rows)?rows.map(x=>({price:+x[0],qty:+x[1],usd:(+x[0])*(+x[1])})).filter(x=>Number.isFinite(x.price)&&Number.isFinite(x.usd)&&x.price>0&&x.usd>0).sort((a,b)=>b.usd-a.usd).slice(0,8):[];
@@ -18161,10 +18171,20 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const marketBase=isGold?'https://fapi.binance.com/fapi/v1/':'https://data-api.binance.vision/api/v3/';
   try{
    const pull=async url=>{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
-   const results=await Promise.allSettled([
-    pull(marketBase+'depth?symbol='+pair+'&limit=100'),
-    pull(marketBase+'aggTrades?symbol='+pair+'&limit=1000')
-   ]);
+   let results;
+   if(isGold){
+    const snapshot=await pull('/api/orderflow?symbol='+encodeURIComponent(pair));
+    if(!snapshot||!snapshot.ok||snapshot.symbol!==pair)throw new Error(snapshot?.error||'Gold futures order-flow proxy returned invalid data');
+    results=[
+     {status:'fulfilled',value:{bids:(snapshot.book?.bids||[]).map(x=>[x.price,x.qty]),asks:(snapshot.book?.asks||[]).map(x=>[x.price,x.qty])}},
+     {status:'fulfilled',value:Array.isArray(snapshot.trades?.items)?snapshot.trades.items:[]}
+    ];
+   }else{
+    results=await Promise.allSettled([
+     pull(marketBase+'depth?symbol='+pair+'&limit=100'),
+     pull(marketBase+'aggTrades?symbol='+pair+'&limit=1000')
+    ]);
+   }
    const current=window.__CECIL_CHART_STATE__?.();if(current&&(current.sym!==sym||current.tf!==tf))return;
    const book=results[0].status==='fulfilled'?results[0].value:null,tape=results[1].status==='fulfilled'?results[1].value:null;
    const walls=rows=>Array.isArray(rows)?rows.map(x=>({price:+x[0],qty:+x[1],usd:(+x[0])*(+x[1])})).filter(x=>Number.isFinite(x.price)&&Number.isFinite(x.usd)&&x.price>0&&x.usd>0).sort((a,b)=>b.usd-a.usd).slice(0,8):[];
@@ -25937,10 +25957,20 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const marketBase=isGold?'https://fapi.binance.com/fapi/v1/':'https://data-api.binance.vision/api/v3/';
   try{
    const pull=async url=>{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
-   const results=await Promise.allSettled([
-    pull(marketBase+'depth?symbol='+pair+'&limit=100'),
-    pull(marketBase+'aggTrades?symbol='+pair+'&limit=1000')
-   ]);
+   let results;
+   if(isGold){
+    const snapshot=await pull('/api/orderflow?symbol='+encodeURIComponent(pair));
+    if(!snapshot||!snapshot.ok||snapshot.symbol!==pair)throw new Error(snapshot?.error||'Gold futures order-flow proxy returned invalid data');
+    results=[
+     {status:'fulfilled',value:{bids:(snapshot.book?.bids||[]).map(x=>[x.price,x.qty]),asks:(snapshot.book?.asks||[]).map(x=>[x.price,x.qty])}},
+     {status:'fulfilled',value:Array.isArray(snapshot.trades?.items)?snapshot.trades.items:[]}
+    ];
+   }else{
+    results=await Promise.allSettled([
+     pull(marketBase+'depth?symbol='+pair+'&limit=100'),
+     pull(marketBase+'aggTrades?symbol='+pair+'&limit=1000')
+    ]);
+   }
    const current=window.__CECIL_CHART_STATE__?.();if(current&&(current.sym!==sym||current.tf!==tf))return;
    const book=results[0].status==='fulfilled'?results[0].value:null,tape=results[1].status==='fulfilled'?results[1].value:null;
    const walls=rows=>Array.isArray(rows)?rows.map(x=>({price:+x[0],qty:+x[1],usd:(+x[0])*(+x[1])})).filter(x=>Number.isFinite(x.price)&&Number.isFinite(x.usd)&&x.price>0&&x.usd>0).sort((a,b)=>b.usd-a.usd).slice(0,8):[];
@@ -33710,10 +33740,20 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const marketBase=isGold?'https://fapi.binance.com/fapi/v1/':'https://data-api.binance.vision/api/v3/';
   try{
    const pull=async url=>{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
-   const results=await Promise.allSettled([
-    pull(marketBase+'depth?symbol='+pair+'&limit=100'),
-    pull(marketBase+'aggTrades?symbol='+pair+'&limit=1000')
-   ]);
+   let results;
+   if(isGold){
+    const snapshot=await pull('/api/orderflow?symbol='+encodeURIComponent(pair));
+    if(!snapshot||!snapshot.ok||snapshot.symbol!==pair)throw new Error(snapshot?.error||'Gold futures order-flow proxy returned invalid data');
+    results=[
+     {status:'fulfilled',value:{bids:(snapshot.book?.bids||[]).map(x=>[x.price,x.qty]),asks:(snapshot.book?.asks||[]).map(x=>[x.price,x.qty])}},
+     {status:'fulfilled',value:Array.isArray(snapshot.trades?.items)?snapshot.trades.items:[]}
+    ];
+   }else{
+    results=await Promise.allSettled([
+     pull(marketBase+'depth?symbol='+pair+'&limit=100'),
+     pull(marketBase+'aggTrades?symbol='+pair+'&limit=1000')
+    ]);
+   }
    const current=window.__CECIL_CHART_STATE__?.();if(current&&(current.sym!==sym||current.tf!==tf))return;
    const book=results[0].status==='fulfilled'?results[0].value:null,tape=results[1].status==='fulfilled'?results[1].value:null;
    const walls=rows=>Array.isArray(rows)?rows.map(x=>({price:+x[0],qty:+x[1],usd:(+x[0])*(+x[1])})).filter(x=>Number.isFinite(x.price)&&Number.isFinite(x.usd)&&x.price>0&&x.usd>0).sort((a,b)=>b.usd-a.usd).slice(0,8):[];
