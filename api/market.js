@@ -144,9 +144,26 @@ function analyzeGold(rows, timeframe = '1h') {
   return {timeframe,candleCount:rows.length,lastCandleAt:c.time,price:c.close,signal:buy?'شراء':sell?'بيع':'انتظار',confidence:buy||sell?Math.round(50+Math.min(35,Math.abs(strength-50)*.7)):0,entry:buy||sell?+c.close.toFixed(2):null,stopLoss:buy?+(c.close-1.5*atr).toFixed(2):sell?+(c.close+1.5*atr).toFixed(2):null,takeProfit:buy?+(c.close+3*atr).toFixed(2):sell?+(c.close-3*atr).toFixed(2):null,indicators:{rsi14:+strength.toFixed(2),ema20:+e20.toFixed(2),ema50:+e50.toFixed(2),macd:+macd.toFixed(4),atr14:+atr.toFixed(2)},source:rows.source,rules:'EMA20/EMA50 + MACD + RSI؛ وقف 1.5×ATR وهدف 3×ATR. إشارة تعليمية وليست ضماناً.'};
 }
 async function goldSpotQuoteBase() {
-  // Gold API is the primary live spot feed for the chart. Keep the fast path
-  // first: the former Yahoo-first order waited on a provider that currently
-  // returns no XAUUSD data before reaching this working spot endpoint.
+  // Prefer a dedicated XAU/USD spot quote when the deployment has a Twelve Data key.
+  // Keep Gold API as the no-key fast fallback; never substitute PAXG/XAUT or a futures contract.
+  const key = process.env.TWELVE_DATA_API_KEY;
+  if (key) {
+    try {
+      const params = new URLSearchParams({ symbol: 'XAU/USD', apikey: key });
+      const data = await fetchJson('https://api.twelvedata.com/quote?' + params.toString(), 3500);
+      const price = Number(data && (data.close || data.price));
+      if (data && data.status !== 'error' && Number.isFinite(price) && price > 0) {
+        const fetchedAt = data.datetime && Number.isFinite(Date.parse(data.datetime))
+          ? new Date(data.datetime).toISOString() : new Date().toISOString();
+        return {
+          symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce',
+          source: 'Twelve Data XAU/USD spot', freshness: 'provider_quote',
+          fetchedAt, timestamp: Math.floor(Date.parse(fetchedAt) / 1000)
+        };
+      }
+      throw new Error(data && data.message || 'Twelve Data returned an invalid XAU/USD quote');
+    } catch (_) { /* use the independent Gold API spot endpoint below */ }
+  }
   try {
     const data = await fetchJson('https://api.gold-api.com/price/XAU', 2500);
     const price = Number(data && data.price);
@@ -160,24 +177,6 @@ async function goldSpotQuoteBase() {
       fetchedAt, timestamp: Math.floor(Date.parse(fetchedAt) / 1000)
     };
   } catch (goldError) {
-    // Optional independent fallbacks; never replace spot gold with PAXG/XAUT.
-    const key = process.env.TWELVE_DATA_API_KEY;
-    if (key) {
-      try {
-        const params = new URLSearchParams({ symbol: 'XAU/USD', apikey: key });
-        const data = await fetchJson('https://api.twelvedata.com/quote?' + params.toString(), 4500);
-        const price = Number(data && (data.close || data.price));
-        if (data && data.status !== 'error' && Number.isFinite(price) && price > 0) {
-          const fetchedAt = data.datetime && Number.isFinite(Date.parse(data.datetime))
-            ? new Date(data.datetime).toISOString() : new Date().toISOString();
-          return {
-            symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce',
-            source: 'Twelve Data XAU/USD', freshness: 'provider_quote',
-            fetchedAt, timestamp: Math.floor(Date.parse(fetchedAt) / 1000)
-          };
-        }
-      } catch (_) { /* continue to Yahoo Finance */ }
-    }
     try {
       const data = await fetchJson('https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?range=1d&interval=1m', 4500);
       const chart = data && data.chart && data.chart.result && data.chart.result[0];
@@ -193,8 +192,8 @@ async function goldSpotQuoteBase() {
           fetchedAt, timestamp: Math.floor(Date.parse(fetchedAt) / 1000)
         };
       }
-    } catch (_) { /* all providers unavailable */ }
-    throw new Error('No valid XAUUSD spot quote from Gold API, Twelve Data or Yahoo Finance: ' +
+    } catch (_) { /* no additional spot quote available */ }
+    throw new Error('No valid XAUUSD spot quote from Twelve Data, Gold API or Yahoo Finance: ' +
       String(goldError && goldError.message || goldError));
   }
 }
