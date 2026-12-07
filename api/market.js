@@ -258,7 +258,7 @@ async function goldQuote(interval = '1h') {
   // primary gold analysis wait for a second historical-provider request.
   return {
     symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce',
-    source: 'Gold API XAU/USD spot', freshness: 'spot_quote_only', fetchedAt: new Date().toISOString(),
+    source: quoteResult.value.source, freshness: quoteResult.value.freshness, fetchedAt: quoteResult.value.fetchedAt || new Date().toISOString(),
     binanceReference: quoteResult.value.binanceReference || null,
     alignment,
     note: 'تبقى الشموع التاريخية الأصلية كما هي؛ يُحدّث السعر الحي الشمعة الحالية فقط، وتُحجب الإشارة إذا كانت الشموع قديمة.',
