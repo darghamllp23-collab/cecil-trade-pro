@@ -122,18 +122,61 @@ function analyzeGold(rows, timeframe = '1h') {
   return {timeframe,candleCount:rows.length,lastCandleAt:c.time,price:c.close,signal:buy?'شراء':sell?'بيع':'انتظار',confidence:buy||sell?Math.round(50+Math.min(35,Math.abs(strength-50)*.7)):0,entry:buy||sell?+c.close.toFixed(2):null,stopLoss:buy?+(c.close-1.5*atr).toFixed(2):sell?+(c.close+1.5*atr).toFixed(2):null,takeProfit:buy?+(c.close+3*atr).toFixed(2):sell?+(c.close-3*atr).toFixed(2):null,indicators:{rsi14:+strength.toFixed(2),ema20:+e20.toFixed(2),ema50:+e50.toFixed(2),macd:+macd.toFixed(4),atr14:+atr.toFixed(2)},source:rows.source,rules:'EMA20/EMA50 + MACD + RSI؛ وقف 1.5×ATR وهدف 3×ATR. إشارة تعليمية وليست ضماناً.'};
 }
 async function goldQuote(interval = '1h') {
-  const data=await fetchJson('https://api.gold-api.com/price/XAU');
-  const price=Number(data.price);
-  if(!Number.isFinite(price)||price<=0) throw new Error('Gold API returned an invalid XAU price');
-  let technical=null, candles={status:'unavailable'}, rows=[], dailyRows=[];
-  try{
-    rows=await goldCandles(interval);
-    technical=analyzeGold(rows, interval);
-    candles={status:'ok',source:technical.source,timeframe:technical.timeframe,count:technical.candleCount,lastCandleAt:technical.lastCandleAt};
-  }catch(e){candles={status:'unavailable',error:String(e&&e.message||e)};}
-  try{dailyRows=await goldCandles('1d');}catch(_){dailyRows=[];}
-  const pack=arr=>arr.map(x=>({time:x.time,open:x.open,high:x.high,low:x.low,close:x.close,volume:0}));
-  return {symbol:'XAUUSD',price,currency:'USD',unit:'troy_ounce',source:'Gold API',freshness:'spot_quote_only',fetchedAt:new Date().toISOString(),note:'سعر الذهب المرجعي منفصل عن التحليل الفني المحسوب من شموع XAUUSD التاريخية.',candles,technical,ohlc:pack(rows),ohlcDaily:pack(dailyRows)};
+  const data = await fetchJson('https://api.gold-api.com/price/XAU');
+  const price = Number(data.price);
+  if (!Number.isFinite(price) || price <= 0) throw new Error('Gold API returned an invalid XAU price');
+
+  let technical = null, candles = { status: 'unavailable' }, rows = [], dailyRows = [];
+  let alignment = { status: 'unavailable', offset: 0, reference: 'Gold API spot' };
+
+  try {
+    rows = await goldCandles(interval);
+    const last = rows[rows.length - 1];
+    const gap = last && last.close > 0 ? (price - last.close) / last.close : NaN;
+    if (Number.isFinite(gap) && Math.abs(gap) <= 0.06) {
+      const offset = price - last.close;
+      rows = rows.map(x => ({
+        ...x,
+        open: +(x.open + offset).toFixed(4),
+        high: +(x.high + offset).toFixed(4),
+        low: +(x.low + offset).toFixed(4),
+        close: +(x.close + offset).toFixed(4)
+      }));
+      rows.source = (rows.source || 'XAUUSD historical candles') + ' · spot-aligned';
+      alignment = { status: 'aligned', offset: +offset.toFixed(4), reference: 'Gold API spot' };
+      technical = analyzeGold(rows, interval);
+      candles = { status: 'ok', source: technical.source, timeframe: technical.timeframe, count: technical.candleCount, lastCandleAt: technical.lastCandleAt };
+    } else {
+      alignment = { status: 'price_gap', offset: null, reference: 'Gold API spot', gapPct: Number.isFinite(gap) ? +(gap * 100).toFixed(3) : null };
+      candles = { status: 'price_gap', error: 'Historical XAUUSD candles differ from the live spot quote by more than 6%; signals withheld.' };
+    }
+  } catch (e) {
+    candles = { status: 'unavailable', error: String(e && e.message || e) };
+  }
+
+  try {
+    dailyRows = await goldCandles('1d');
+    if (alignment.status === 'aligned') {
+      const offset = alignment.offset;
+      dailyRows = dailyRows.map(x => ({
+        ...x,
+        open: +(x.open + offset).toFixed(4),
+        high: +(x.high + offset).toFixed(4),
+        low: +(x.low + offset).toFixed(4),
+        close: +(x.close + offset).toFixed(4)
+      }));
+      dailyRows.source = (dailyRows.source || 'XAUUSD daily candles') + ' · spot-aligned';
+    }
+  } catch (_) { dailyRows = []; }
+
+  const pack = arr => arr.map(x => ({ time: x.time, open: x.open, high: x.high, low: x.low, close: x.close, volume: 0 }));
+  return {
+    symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce',
+    source: 'Gold API', freshness: 'spot_quote_only', fetchedAt: new Date().toISOString(),
+    alignment,
+    note: 'تمت مواءمة الشموع التاريخية مع سعر الذهب المرجعي قبل التحليل عند تقارب المصدرين؛ تُحجب الإشارة عند وجود فجوة سعرية كبيرة.',
+    candles, technical, ohlc: pack(rows), ohlcDaily: pack(dailyRows)
+  };
 }
 async function forexReference() {
   const data = await fetchJson('https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,GBP,JPY,CHF,CAD,AUD,NZD');
