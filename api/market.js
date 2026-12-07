@@ -46,9 +46,30 @@ function rsi(values, period=14) {
   for(let i=period+1;i<values.length;i++){const d=values[i]-values[i-1];up=(up*(period-1)+Math.max(d,0))/period;down=(down*(period-1)+Math.max(-d,0))/period;}
   return down===0?100:100-100/(1+up/down);
 }
+function resampleGoldRows(rows, interval) {
+  const seconds = interval === '4h' ? 14400 : 86400;
+  const groups = new Map();
+  for (const x of rows) {
+    const ts = Math.floor(Date.parse(x.time) / 1000);
+    if (!Number.isFinite(ts)) continue;
+    const bucket = Math.floor(ts / seconds) * seconds;
+    const g = groups.get(bucket);
+    if (!g) groups.set(bucket, { time: new Date(bucket * 1000).toISOString(), open: x.open, high: x.high, low: x.low, close: x.close });
+    else { g.high = Math.max(g.high, x.high); g.low = Math.min(g.low, x.low); g.close = x.close; }
+  }
+  const out = Array.from(groups.values()).sort((a,b) => Date.parse(a.time)-Date.parse(b.time));
+  out.source = 'XAUUSD 1h resampled to ' + interval;
+  return out;
+}
 async function goldCandles(interval = '1h') {
   const allowed = ['1m','5m','15m','30m','1h','4h','1d'];
   const intervalName = allowed.includes(interval) ? interval : '1h';
+  if (intervalName === '4h' || intervalName === '1d') {
+    const hourly = await goldCandles('1h');
+    const grouped = resampleGoldRows(hourly, intervalName);
+    if (grouped.length < 20) throw new Error('Insufficient hourly XAUUSD candles for ' + intervalName + ' aggregation');
+    return grouped;
+  }
   const range = intervalName === '1m' ? '7d' : ['5m','15m','30m'].includes(intervalName) ? '60d' : intervalName === '1d' ? '2y' : '1y';
   const key = process.env.TWELVE_DATA_API_KEY;
   if (key) {
@@ -90,15 +111,15 @@ async function goldCandles(interval = '1h') {
     return rows;
   }
 }
-function analyzeGold(rows) {
-  if(rows.length<60) throw new Error('At least 60 valid XAUUSD hourly candles are required; signal withheld');
+function analyzeGold(rows, timeframe = '1h') {
+  if(rows.length<60) throw new Error('At least 60 valid XAUUSD candles are required; signal withheld');
   const c=rows[rows.length-1], closes=rows.map(x=>x.close);
   const e20=ema(closes,20),e50=ema(closes,50), macd=ema(closes,12)-ema(closes,26), strength=rsi(closes);
   const ranges=rows.slice(-14).map((x,i,a)=>{const prev=i?a[i-1].close:rows[rows.length-15].close;return Math.max(x.high-x.low,Math.abs(x.high-prev),Math.abs(x.low-prev));});
   const atr=ranges.reduce((a,b)=>a+b,0)/ranges.length;
   const buy=c.close>e20&&e20>e50&&macd>0&&strength>50;
   const sell=c.close<e20&&e20<e50&&macd<0&&strength<50;
-  return {timeframe:'1h',candleCount:rows.length,lastCandleAt:c.time,price:c.close,signal:buy?'شراء':sell?'بيع':'انتظار',confidence:buy||sell?Math.round(50+Math.min(35,Math.abs(strength-50)*.7)):0,entry:buy||sell?+c.close.toFixed(2):null,stopLoss:buy?+(c.close-1.5*atr).toFixed(2):sell?+(c.close+1.5*atr).toFixed(2):null,takeProfit:buy?+(c.close+3*atr).toFixed(2):sell?+(c.close-3*atr).toFixed(2):null,indicators:{rsi14:+strength.toFixed(2),ema20:+e20.toFixed(2),ema50:+e50.toFixed(2),macd:+macd.toFixed(4),atr14:+atr.toFixed(2)},source:rows.source,rules:'EMA20/EMA50 + MACD + RSI؛ وقف 1.5×ATR وهدف 3×ATR. إشارة تعليمية وليست ضماناً.'};
+  return {timeframe,candleCount:rows.length,lastCandleAt:c.time,price:c.close,signal:buy?'شراء':sell?'بيع':'انتظار',confidence:buy||sell?Math.round(50+Math.min(35,Math.abs(strength-50)*.7)):0,entry:buy||sell?+c.close.toFixed(2):null,stopLoss:buy?+(c.close-1.5*atr).toFixed(2):sell?+(c.close+1.5*atr).toFixed(2):null,takeProfit:buy?+(c.close+3*atr).toFixed(2):sell?+(c.close-3*atr).toFixed(2):null,indicators:{rsi14:+strength.toFixed(2),ema20:+e20.toFixed(2),ema50:+e50.toFixed(2),macd:+macd.toFixed(4),atr14:+atr.toFixed(2)},source:rows.source,rules:'EMA20/EMA50 + MACD + RSI؛ وقف 1.5×ATR وهدف 3×ATR. إشارة تعليمية وليست ضماناً.'};
 }
 async function goldQuote(interval = '1h') {
   const data=await fetchJson('https://api.gold-api.com/price/XAU');
@@ -107,7 +128,7 @@ async function goldQuote(interval = '1h') {
   let technical=null, candles={status:'unavailable'}, rows=[], dailyRows=[];
   try{
     rows=await goldCandles(interval);
-    technical=analyzeGold(rows);
+    technical=analyzeGold(rows, interval);
     candles={status:'ok',source:technical.source,timeframe:technical.timeframe,count:technical.candleCount,lastCandleAt:technical.lastCandleAt};
   }catch(e){candles={status:'unavailable',error:String(e&&e.message||e)};}
   try{dailyRows=await goldCandles('1d');}catch(_){dailyRows=[];}
