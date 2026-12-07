@@ -5049,7 +5049,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       if (hit && !force && Date.now() - hit.at < 12000) return hit.pack;
       const candles = await this.fetchCandles(sym, tf, 1000);
       if (!candles.length) throw new Error('لا توجد شموع');
-      if (sym !== 'xau' && !this.offset[sym]) await this.calibrate(sym, candles);
+      if (!this.offset[sym]) await this.calibrate(sym, candles);
       const off = this.offset[sym] || 0;
       // الصيغة المتوقعة في loadTF: [t, o, h, l, c, v]
       const pack = {
@@ -5222,7 +5222,8 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       if (this.stale[sym]) return;
       if (!isFinite(rawPrice) || rawPrice <= 0) return;
       this.lastTick = Date.now();
-      const p = rawPrice + (this.offset[sym] || 0);
+      // Gold spot quotes are already XAUUSD; offset is only for aligning the historical candle provider's basis.
+      const p = rawPrice + (sym === 'xau' ? 0 : (this.offset[sym] || 0));
       const sec = TF_SEC[TF] || 60;
       const bucket = Math.floor(ts / sec) * sec;
       const arr = chart.raw;
