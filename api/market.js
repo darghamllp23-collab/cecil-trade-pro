@@ -81,7 +81,7 @@ async function goldQuote() {
   let technical=null, candles={status:'unavailable'};
   try{const rows=await goldCandles();technical=analyzeGold(rows);candles={status:'ok',source:technical.source,timeframe:technical.timeframe,count:technical.candleCount,lastCandleAt:technical.lastCandleAt};}
   catch(e){candles={status:'unavailable',error:String(e&&e.message||e)};}
-  return {symbol:'XAUUSD',price,currency:'USD',unit:'troy_ounce',source:'Gold API',freshness:'spot_quote_only',fetchedAt:new Date().toISOString(),note:'سعر الذهب المرجعي منفصل عن التحليل الفني المحسوب من شموع XAUUSD التاريخية.',candles,technical};
+  return {symbol:'XAUUSD',price,currency:'USD',unit:'troy_ounce',source:'Gold API',freshness:'spot_quote_only',fetchedAt:new Date().toISOString(),note:'سعر الذهب المرجعي منفصل عن التحليل الفني المحسوب من شموع XAUUSD التاريخية.',candles,technical,ohlc:technical? (await goldCandles()).map(x=>({time:x.time,open:x.open,high:x.high,low:x.low,close:x.close,volume:0})):[]};
 }
 async function forexReference() {
   const data = await fetchJson('https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,GBP,JPY,CHF,CAD,AUD,NZD');
