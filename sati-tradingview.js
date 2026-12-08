@@ -16,6 +16,7 @@
   const state = {
     open: false, chart: null, candles: null, markers: null,
     activeKey: '', pendingKey: '', symbol: '', timeframe: '',
+    selectedSymbol: '', selectedTimeframe: '', selectionListenersBound: false,
     bars: [], strategyResults: [], priceLines: [],
     showSignals: true, showLevels: true,
     statusPoll: null, dataPoll: null, requestId: 0,
@@ -29,18 +30,39 @@
     if (!api || typeof api.getBars !== 'function') {
       throw new Error('واجهة بيانات الساطي غير جاهزة. أغلق النافذة وافتحها مجدداً.');
     }
-    // The terminal's Sati state can lag behind the visible chart after a symbol switch.
-    // The selected chart tab is authoritative; fall back to Sati only when no tab is active.
+    let chartState = null;
+    try {
+      if (typeof window.__CECIL_CHART_STATE__ === 'function') chartState = window.__CECIL_CHART_STATE__();
+    } catch (_) {}
     const visibleSymbol = $('#symBar .symbtn.on')?.dataset.sym;
     const apiSymbol = typeof api.currentSym === 'function' ? api.currentSym() : '';
-    const symbol = String(visibleSymbol || apiSymbol || 'xau').toLowerCase();
+    const symbol = String(state.selectedSymbol || chartState?.sym || visibleSymbol || apiSymbol || 'xau').toLowerCase();
     const visibleTimeframe = $('#tfs .tbtn.on')?.dataset.tf;
     const apiTimeframe = apiSymbol === symbol && typeof api.currentTf === 'function'
       ? api.currentTf() : '';
     const allowed = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
-    const candidate = String(visibleTimeframe || apiTimeframe || '15m');
+    const candidate = String(state.selectedTimeframe || chartState?.tf || visibleTimeframe || apiTimeframe || '15m');
     const timeframe = allowed.includes(candidate) ? candidate : '15m';
     return { symbol, timeframe, key: symbol + '|' + timeframe };
+  }
+
+  function bindSelectionListeners() {
+    if (state.selectionListenersBound) return;
+    const symbols = $('#symBar');
+    const frames = $('#tfs');
+    if (symbols) symbols.addEventListener('click', event => {
+      const button = event.target.closest('.symbtn[data-sym]');
+      if (!button) return;
+      state.selectedSymbol = String(button.dataset.sym || '').toLowerCase();
+      if (state.open) refreshData(true);
+    });
+    if (frames) frames.addEventListener('click', event => {
+      const button = event.target.closest('.tbtn[data-tf]');
+      if (!button) return;
+      state.selectedTimeframe = String(button.dataset.tf || '');
+      if (state.open) refreshData(true);
+    });
+    state.selectionListenersBound = true;
   }
 
   function setStatus(message, kind) {
@@ -356,6 +378,7 @@
 
   async function start() {
     if (!buildPanel()) return;
+    bindSelectionListeners();
     state.open = true;
     const oldWidget = $('.tv-layer');
     if (oldWidget) oldWidget.classList.remove('on');
@@ -390,6 +413,8 @@
     clearInterval(state.statusPoll);
     clearInterval(state.dataPoll);
     state.pendingKey = '';
+    state.selectedSymbol = '';
+    state.selectedTimeframe = '';
     $('#satiTvLayer')?.classList.remove('on');
     $('#btnTV')?.classList.remove('on');
   }
