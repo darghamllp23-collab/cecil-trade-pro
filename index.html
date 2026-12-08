@@ -5040,7 +5040,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       const rows = d.data.ohlc.map(k => ({ t: Math.floor(Date.parse(k.time) / 1000), o: +k.open, h: +k.high, l: +k.low, c: +k.close, v: 0 }))
         .filter(k => Number.isFinite(k.t) && [k.o,k.h,k.l,k.c].every(Number.isFinite) && k.l > 0 && k.h >= k.l)
         .sort((a,b) => a.t-b.t);
-      if (rows.length < Math.min(30, limit)) throw new Error('Gold API returned too few valid XAUUSD candles: ' + rows.length);
+      if (rows.length < Math.min(tf === '1m' ? 10 : 30, limit)) throw new Error('Gold API returned too few valid XAUUSD candles: ' + rows.length);
       return rows.slice(-limit);
     },
 
@@ -10230,7 +10230,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  let autoTimer=null, scanning=false, autoTradeTimer=null, autoTradeBusy=false, monitorTimer=null, autoLastBar={}, lastMTFConsensus=null;
  function live(){return window.__LIVE||null}
  function currentSym(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.sym||l?.sym;return v==='btc'?'btc':(COINS.includes(v)?v:(v||'btc'))}
- function currentTf(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.tf||l?.tf;const sym=currentSym();return sym==='xau'&&['4h','1d'].includes(v)?v:sym==='xau'?'1h':(SEC[v]?v:'15m')}
+ function currentTf(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.tf||l?.tf;const sym=currentSym();return SEC[v]?v:(sym==='xau'?'1h':'15m')}
  function tfLabel(tf){return tf}
  function fmtTime(t){try{return new Date(t*1000).toLocaleString()}catch(e){return '—'}}
  function setTop(text,good){const e=$('satiTopStatus');e.textContent=text;e.className='sati-badge'+(good===true?' good':good===false?' bad':'')}
@@ -10248,19 +10248,26 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  async function getBars(sym,tf,force=true){
   if(sym==='xau'){
-   if(!['1h','4h','1d'].includes(tf))throw new Error('تحليل الذهب متاح على فريم الساعة و4 ساعات واليومي فقط؛ لا توجد شموع أدق موثقة حالياً.');
-   const response=await fetch('/api/market?action=gold&interval='+encodeURIComponent(tf),{cache:'no-store'});
+   const requestTf=SEC[tf]?tf:'1h';
+   const response=await fetch('/api/market?action=gold&interval='+encodeURIComponent(requestTf),{cache:'no-store'});
    if(!response.ok)throw new Error('تعذر تحميل بيانات الذهب الحقيقية: HTTP '+response.status);
    const envelope=await response.json(),payload=envelope?.data||envelope;
    if(envelope?.ok===false||payload?.symbol!=='XAUUSD')throw new Error(envelope?.error||payload?.candles?.error||'استجابة مزود الذهب غير صالحة.');
    if(!['aligned','current_bar_updated'].includes(payload.alignment?.status)||payload.candles?.status!=='ok'||!payload.technical||!(Number(payload.price)>0))throw new Error('تم إيقاف تحليل الذهب: السعر المرجعي والشموع التاريخية غير متطابقة أو غير مكتملة؛ لن يصدر الساطي إشارة من بيانات غير موثوقة.');
    const gap=Math.abs((Number(payload.technical.price)-Number(payload.price))/Number(payload.price));
    if(!Number.isFinite(gap)||gap>0.001)throw new Error('تم إيقاف تحليل الذهب بسبب اختلاف السعر التحليلي عن السعر المرجعي.');
-   if(!Array.isArray(payload.ohlc)||payload.ohlc.length<60)throw new Error(payload.candles?.error||'مصدر الذهب لم يرجع 60 شمعة OHLC صالحة على الأقل.');
-   const rows=payload.ohlc.map(x=>({t:Math.floor(Date.parse(x.time)/1000),o:+x.open,h:+x.high,l:+x.low,c:+x.close,v:Number.isFinite(+x.volume)?+x.volume:0})).filter(x=>[x.t,x.o,x.h,x.l,x.c].every(Number.isFinite)&&x.c>0&&x.h>=x.l&&x.h>=Math.max(x.o,x.c)&&x.l<=Math.min(x.o,x.c)).sort((a,b)=>a.t-b.t);
+   let sourceRows=Array.isArray(payload.ohlc)?payload.ohlc:null,analysisTf=requestTf;
+   if((!sourceRows||sourceRows.length<60)&&Array.isArray(payload.analysisOhlc)&&payload.analysisOhlc.length>=60){
+    sourceRows=payload.analysisOhlc;
+    analysisTf=payload.technical.timeframe||payload.candles.analysisTimeframe||'5m';
+   }
+   if(!sourceRows||sourceRows.length<60)throw new Error(payload.candles?.analysisError||payload.candles?.error||'مصدر الذهب لم يرجع 60 شمعة OHLC صالحة للتحليل.');
+   const rows=sourceRows.map(x=>({t:Math.floor(Date.parse(x.time)/1000),o:+x.open,h:+x.high,l:+x.low,c:+x.close,v:Number.isFinite(+x.volume)?+x.volume:0})).filter(x=>[x.t,x.o,x.h,x.l,x.c].every(Number.isFinite)&&x.c>0&&x.h>=x.l&&x.h>=Math.max(x.o,x.c)&&x.l<=Math.min(x.o,x.c)).sort((a,b)=>a.t-b.t);
    if(rows.length<60)throw new Error('عدد شموع الذهب الصحيحة أقل من 60 بعد التحقق من OHLC.');
-   if(live()){live().srcName=live().srcName||{};live().srcName.xau=payload.candles.source||'XAUUSD Spot-aligned OHLC';}
-   return cleanBars({candles:rows.map(x=>[x.t,x.o,x.h,x.l,x.c,x.v]),trades:[]},tf,sym);
+   if(live()){live().srcName=live().srcName||{};live().srcName.xau=(payload.candles.source||'XAUUSD Spot-aligned OHLC')+(analysisTf!==requestTf?' · تحليل '+analysisTf:'');}
+   const cleaned=cleanBars({candles:rows.map(x=>[x.t,x.o,x.h,x.l,x.c,x.v]),trades:[]},analysisTf,sym);
+   cleaned.analysisTimeframe=analysisTf;
+   return cleaned;
   }
   const l=live();if(!l||typeof l.get!=='function')throw new Error('محرك البيانات الحية غير جاهز');
   const pack=await l.get(sym,tf,force);return cleanBars(pack,tf,sym);
@@ -10292,7 +10299,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  function renderMetrics(a){$('satiMetrics').innerHTML=[['السعر عند إغلاق الشمعة',fmt(a.last,6)],['RSI 14',fmt(a.rsi,1)],['EMA 20',fmt(a.e20,6)],['EMA 50',fmt(a.e50,6)],['MACD Histogram',fmt(a.hist,6)],['ATR 14',fmt(a.atr,6)],['الحجم / المتوسط',fmt(a.volRatio,2)+'x'],['توافق صعود / هبوط',a.bull+' / '+a.bear]].map(x=>'<div class="sati-card"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('')}
  function renderMain(a,sym,tf){
   lastAnalysis=a;lastAnalysisSym=sym;lastAnalysisTf=tf;
-  $('satiSymbol').textContent=NAMES[sym]||sym.toUpperCase();$('satiTimeframe').textContent=tf;$('satiSource').textContent='المصدر: '+(live()?.srcName?.[sym]||'exchange');$('satiLastUpdate').textContent='آخر شمعة مغلقة: '+fmtTime(a.bar);
+  $('satiSymbol').textContent=NAMES[sym]||sym.toUpperCase();$('satiTimeframe').textContent=tf+(a.tf!==tf?' · تحليل '+a.tf:'');$('satiSource').textContent='المصدر: '+(live()?.srcName?.[sym]||'exchange');$('satiLastUpdate').textContent='آخر شمعة مغلقة: '+fmtTime(a.bar);
   const e=$('satiMainSignal');e.className='sati-signal '+signalClass(a.signal);e.textContent=(a.signal==='BUY'?'BUY — ميل صاعد':a.signal==='SELL'?'SELL — ميل هابط':'NEUTRAL — لا توجد أفضلية كافية')+' | '+a.bull+' عوامل صعودية مقابل '+a.bear+' هبوطية';
   renderMetrics(a);$('satiReasons').innerHTML=a.reasons.map(x=>'<div class="sati-kv"><span>'+esc(x)+'</span><b>✓</b></div>').join('');
   const st=a.structure||{},status=st.setup==='BUY'?'سحب سيولة شرائية + اندفاع':st.setup==='SELL'?'سحب سيولة بيعية + اندفاع':st.bosUp?'كسر هيكل صاعد':st.bosDown?'كسر هيكل هابط':'لا يوجد تأكيد هيكلي مكتمل';
@@ -10300,7 +10307,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  async function refreshAI(){
   const sym=currentSym(),tf=currentTf();if(!COINS.includes(sym))throw new Error('اختر أصلاً مدعوماً للتحليل المتقدم');
-  setTop('جارٍ تحديث الشموع…');const bars=await getBars(sym,tf,true);const a=analyze(bars,tf);lastBars=bars;renderMain(a,sym,tf);setTop('البيانات محدثة',true);await checkPaperExits(sym,bars,tf);renderAccount();return a;
+  setTop('جارٍ تحديث الشموع…');const bars=await getBars(sym,tf,true);const analysisTf=bars.analysisTimeframe||tf;const a=analyze(bars,analysisTf);a.chartTimeframe=tf;lastBars=bars;renderMain(a,sym,tf);setTop('البيانات محدثة',true);await checkPaperExits(sym,bars,tf);renderAccount();return a;
  }
  async function runMTF(){
   const sym=currentSym();if(!COINS.includes(sym))throw new Error('اختر أصلاً مدعوماً للتحليل متعدد الفريمات');
@@ -12822,7 +12829,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       const rows = d.data.ohlc.map(k => ({ t: Math.floor(Date.parse(k.time) / 1000), o: +k.open, h: +k.high, l: +k.low, c: +k.close, v: 0 }))
         .filter(k => Number.isFinite(k.t) && [k.o,k.h,k.l,k.c].every(Number.isFinite) && k.l > 0 && k.h >= k.l)
         .sort((a,b) => a.t-b.t);
-      if (rows.length < Math.min(30, limit)) throw new Error('Gold API returned too few valid XAUUSD candles: ' + rows.length);
+      if (rows.length < Math.min(tf === '1m' ? 10 : 30, limit)) throw new Error('Gold API returned too few valid XAUUSD candles: ' + rows.length);
       return rows.slice(-limit);
     },
 
@@ -18019,7 +18026,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  let autoTimer=null, scanning=false, autoTradeTimer=null, autoTradeBusy=false, monitorTimer=null, autoLastBar={}, lastMTFConsensus=null;
  function live(){return window.__LIVE||null}
  function currentSym(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.sym||l?.sym;return v==='btc'?'btc':(COINS.includes(v)?v:(v||'btc'))}
- function currentTf(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.tf||l?.tf;const sym=currentSym();return sym==='xau'&&['4h','1d'].includes(v)?v:sym==='xau'?'1h':(SEC[v]?v:'15m')}
+ function currentTf(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.tf||l?.tf;const sym=currentSym();return SEC[v]?v:(sym==='xau'?'1h':'15m')}
  function tfLabel(tf){return tf}
  function fmtTime(t){try{return new Date(t*1000).toLocaleString()}catch(e){return '—'}}
  function setTop(text,good){const e=$('satiTopStatus');e.textContent=text;e.className='sati-badge'+(good===true?' good':good===false?' bad':'')}
@@ -18037,19 +18044,26 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  async function getBars(sym,tf,force=true){
   if(sym==='xau'){
-   if(!['1h','4h','1d'].includes(tf))throw new Error('تحليل الذهب متاح على فريم الساعة و4 ساعات واليومي فقط؛ لا توجد شموع أدق موثقة حالياً.');
-   const response=await fetch('/api/market?action=gold&interval='+encodeURIComponent(tf),{cache:'no-store'});
+   const requestTf=SEC[tf]?tf:'1h';
+   const response=await fetch('/api/market?action=gold&interval='+encodeURIComponent(requestTf),{cache:'no-store'});
    if(!response.ok)throw new Error('تعذر تحميل بيانات الذهب الحقيقية: HTTP '+response.status);
    const envelope=await response.json(),payload=envelope?.data||envelope;
    if(envelope?.ok===false||payload?.symbol!=='XAUUSD')throw new Error(envelope?.error||payload?.candles?.error||'استجابة مزود الذهب غير صالحة.');
-   if(payload.alignment?.status!=='aligned'||payload.candles?.status!=='ok'||!payload.technical||!(Number(payload.price)>0))throw new Error('تم إيقاف تحليل الذهب: السعر المرجعي والشموع التاريخية غير متطابقة أو غير مكتملة؛ لن يصدر الساطي إشارة من بيانات غير موثوقة.');
+   if(!['aligned','current_bar_updated'].includes(payload.alignment?.status)||payload.candles?.status!=='ok'||!payload.technical||!(Number(payload.price)>0))throw new Error('تم إيقاف تحليل الذهب: السعر المرجعي والشموع التاريخية غير متطابقة أو غير مكتملة؛ لن يصدر الساطي إشارة من بيانات غير موثوقة.');
    const gap=Math.abs((Number(payload.technical.price)-Number(payload.price))/Number(payload.price));
    if(!Number.isFinite(gap)||gap>0.001)throw new Error('تم إيقاف تحليل الذهب بسبب اختلاف السعر التحليلي عن السعر المرجعي.');
-   if(!Array.isArray(payload.ohlc)||payload.ohlc.length<60)throw new Error(payload.candles?.error||'مصدر الذهب لم يرجع 60 شمعة OHLC صالحة على الأقل.');
-   const rows=payload.ohlc.map(x=>({t:Math.floor(Date.parse(x.time)/1000),o:+x.open,h:+x.high,l:+x.low,c:+x.close,v:Number.isFinite(+x.volume)?+x.volume:0})).filter(x=>[x.t,x.o,x.h,x.l,x.c].every(Number.isFinite)&&x.c>0&&x.h>=x.l&&x.h>=Math.max(x.o,x.c)&&x.l<=Math.min(x.o,x.c)).sort((a,b)=>a.t-b.t);
+   let sourceRows=Array.isArray(payload.ohlc)?payload.ohlc:null,analysisTf=requestTf;
+   if((!sourceRows||sourceRows.length<60)&&Array.isArray(payload.analysisOhlc)&&payload.analysisOhlc.length>=60){
+    sourceRows=payload.analysisOhlc;
+    analysisTf=payload.technical.timeframe||payload.candles.analysisTimeframe||'5m';
+   }
+   if(!sourceRows||sourceRows.length<60)throw new Error(payload.candles?.analysisError||payload.candles?.error||'مصدر الذهب لم يرجع 60 شمعة OHLC صالحة للتحليل.');
+   const rows=sourceRows.map(x=>({t:Math.floor(Date.parse(x.time)/1000),o:+x.open,h:+x.high,l:+x.low,c:+x.close,v:Number.isFinite(+x.volume)?+x.volume:0})).filter(x=>[x.t,x.o,x.h,x.l,x.c].every(Number.isFinite)&&x.c>0&&x.h>=x.l&&x.h>=Math.max(x.o,x.c)&&x.l<=Math.min(x.o,x.c)).sort((a,b)=>a.t-b.t);
    if(rows.length<60)throw new Error('عدد شموع الذهب الصحيحة أقل من 60 بعد التحقق من OHLC.');
-   if(live()){live().srcName=live().srcName||{};live().srcName.xau=payload.candles.source||'XAUUSD Spot-aligned OHLC';}
-   return cleanBars({candles:rows.map(x=>[x.t,x.o,x.h,x.l,x.c,x.v]),trades:[]},tf,sym);
+   if(live()){live().srcName=live().srcName||{};live().srcName.xau=(payload.candles.source||'XAUUSD Spot-aligned OHLC')+(analysisTf!==requestTf?' · تحليل '+analysisTf:'');}
+   const cleaned=cleanBars({candles:rows.map(x=>[x.t,x.o,x.h,x.l,x.c,x.v]),trades:[]},analysisTf,sym);
+   cleaned.analysisTimeframe=analysisTf;
+   return cleaned;
   }
   const l=live();if(!l||typeof l.get!=='function')throw new Error('محرك البيانات الحية غير جاهز');
   const pack=await l.get(sym,tf,force);return cleanBars(pack,tf,sym);
@@ -18081,7 +18095,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  function renderMetrics(a){$('satiMetrics').innerHTML=[['السعر عند إغلاق الشمعة',fmt(a.last,6)],['RSI 14',fmt(a.rsi,1)],['EMA 20',fmt(a.e20,6)],['EMA 50',fmt(a.e50,6)],['MACD Histogram',fmt(a.hist,6)],['ATR 14',fmt(a.atr,6)],['الحجم / المتوسط',fmt(a.volRatio,2)+'x'],['توافق صعود / هبوط',a.bull+' / '+a.bear]].map(x=>'<div class="sati-card"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('')}
  function renderMain(a,sym,tf){
   lastAnalysis=a;lastAnalysisSym=sym;lastAnalysisTf=tf;
-  $('satiSymbol').textContent=NAMES[sym]||sym.toUpperCase();$('satiTimeframe').textContent=tf;$('satiSource').textContent='المصدر: '+(live()?.srcName?.[sym]||'exchange');$('satiLastUpdate').textContent='آخر شمعة مغلقة: '+fmtTime(a.bar);
+  $('satiSymbol').textContent=NAMES[sym]||sym.toUpperCase();$('satiTimeframe').textContent=tf+(a.tf!==tf?' · تحليل '+a.tf:'');$('satiSource').textContent='المصدر: '+(live()?.srcName?.[sym]||'exchange');$('satiLastUpdate').textContent='آخر شمعة مغلقة: '+fmtTime(a.bar);
   const e=$('satiMainSignal');e.className='sati-signal '+signalClass(a.signal);e.textContent=(a.signal==='BUY'?'BUY — ميل صاعد':a.signal==='SELL'?'SELL — ميل هابط':'NEUTRAL — لا توجد أفضلية كافية')+' | '+a.bull+' عوامل صعودية مقابل '+a.bear+' هبوطية';
   renderMetrics(a);$('satiReasons').innerHTML=a.reasons.map(x=>'<div class="sati-kv"><span>'+esc(x)+'</span><b>✓</b></div>').join('');
   const st=a.structure||{},status=st.setup==='BUY'?'سحب سيولة شرائية + اندفاع':st.setup==='SELL'?'سحب سيولة بيعية + اندفاع':st.bosUp?'كسر هيكل صاعد':st.bosDown?'كسر هيكل هابط':'لا يوجد تأكيد هيكلي مكتمل';
@@ -18089,7 +18103,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  async function refreshAI(){
   const sym=currentSym(),tf=currentTf();if(!COINS.includes(sym))throw new Error('اختر أصلاً مدعوماً للتحليل المتقدم');
-  setTop('جارٍ تحديث الشموع…');const bars=await getBars(sym,tf,true);const a=analyze(bars,tf);lastBars=bars;renderMain(a,sym,tf);setTop('البيانات محدثة',true);await checkPaperExits(sym,bars,tf);renderAccount();return a;
+  setTop('جارٍ تحديث الشموع…');const bars=await getBars(sym,tf,true);const analysisTf=bars.analysisTimeframe||tf;const a=analyze(bars,analysisTf);a.chartTimeframe=tf;lastBars=bars;renderMain(a,sym,tf);setTop('البيانات محدثة',true);await checkPaperExits(sym,bars,tf);renderAccount();return a;
  }
  async function runMTF(){
   const sym=currentSym();if(!COINS.includes(sym))throw new Error('اختر أصلاً مدعوماً للتحليل متعدد الفريمات');
@@ -20614,7 +20628,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       const rows = d.data.ohlc.map(k => ({ t: Math.floor(Date.parse(k.time) / 1000), o: +k.open, h: +k.high, l: +k.low, c: +k.close, v: 0 }))
         .filter(k => Number.isFinite(k.t) && [k.o,k.h,k.l,k.c].every(Number.isFinite) && k.l > 0 && k.h >= k.l)
         .sort((a,b) => a.t-b.t);
-      if (rows.length < Math.min(30, limit)) throw new Error('Gold API returned too few valid XAUUSD candles: ' + rows.length);
+      if (rows.length < Math.min(tf === '1m' ? 10 : 30, limit)) throw new Error('Gold API returned too few valid XAUUSD candles: ' + rows.length);
       return rows.slice(-limit);
     },
 
@@ -25811,7 +25825,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  let autoTimer=null, scanning=false, autoTradeTimer=null, autoTradeBusy=false, monitorTimer=null, autoLastBar={}, lastMTFConsensus=null;
  function live(){return window.__LIVE||null}
  function currentSym(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.sym||l?.sym;return v==='btc'?'btc':(COINS.includes(v)?v:(v||'btc'))}
- function currentTf(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.tf||l?.tf;const sym=currentSym();return sym==='xau'&&['4h','1d'].includes(v)?v:sym==='xau'?'1h':(SEC[v]?v:'15m')}
+ function currentTf(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.tf||l?.tf;const sym=currentSym();return SEC[v]?v:(sym==='xau'?'1h':'15m')}
  function tfLabel(tf){return tf}
  function fmtTime(t){try{return new Date(t*1000).toLocaleString()}catch(e){return '—'}}
  function setTop(text,good){const e=$('satiTopStatus');e.textContent=text;e.className='sati-badge'+(good===true?' good':good===false?' bad':'')}
@@ -25829,19 +25843,26 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  async function getBars(sym,tf,force=true){
   if(sym==='xau'){
-   if(!['1h','4h','1d'].includes(tf))throw new Error('تحليل الذهب متاح على فريم الساعة و4 ساعات واليومي فقط؛ لا توجد شموع أدق موثقة حالياً.');
-   const response=await fetch('/api/market?action=gold&interval='+encodeURIComponent(tf),{cache:'no-store'});
+   const requestTf=SEC[tf]?tf:'1h';
+   const response=await fetch('/api/market?action=gold&interval='+encodeURIComponent(requestTf),{cache:'no-store'});
    if(!response.ok)throw new Error('تعذر تحميل بيانات الذهب الحقيقية: HTTP '+response.status);
    const envelope=await response.json(),payload=envelope?.data||envelope;
    if(envelope?.ok===false||payload?.symbol!=='XAUUSD')throw new Error(envelope?.error||payload?.candles?.error||'استجابة مزود الذهب غير صالحة.');
-   if(payload.alignment?.status!=='aligned'||payload.candles?.status!=='ok'||!payload.technical||!(Number(payload.price)>0))throw new Error('تم إيقاف تحليل الذهب: السعر المرجعي والشموع التاريخية غير متطابقة أو غير مكتملة؛ لن يصدر الساطي إشارة من بيانات غير موثوقة.');
+   if(!['aligned','current_bar_updated'].includes(payload.alignment?.status)||payload.candles?.status!=='ok'||!payload.technical||!(Number(payload.price)>0))throw new Error('تم إيقاف تحليل الذهب: السعر المرجعي والشموع التاريخية غير متطابقة أو غير مكتملة؛ لن يصدر الساطي إشارة من بيانات غير موثوقة.');
    const gap=Math.abs((Number(payload.technical.price)-Number(payload.price))/Number(payload.price));
    if(!Number.isFinite(gap)||gap>0.001)throw new Error('تم إيقاف تحليل الذهب بسبب اختلاف السعر التحليلي عن السعر المرجعي.');
-   if(!Array.isArray(payload.ohlc)||payload.ohlc.length<60)throw new Error(payload.candles?.error||'مصدر الذهب لم يرجع 60 شمعة OHLC صالحة على الأقل.');
-   const rows=payload.ohlc.map(x=>({t:Math.floor(Date.parse(x.time)/1000),o:+x.open,h:+x.high,l:+x.low,c:+x.close,v:Number.isFinite(+x.volume)?+x.volume:0})).filter(x=>[x.t,x.o,x.h,x.l,x.c].every(Number.isFinite)&&x.c>0&&x.h>=x.l&&x.h>=Math.max(x.o,x.c)&&x.l<=Math.min(x.o,x.c)).sort((a,b)=>a.t-b.t);
+   let sourceRows=Array.isArray(payload.ohlc)?payload.ohlc:null,analysisTf=requestTf;
+   if((!sourceRows||sourceRows.length<60)&&Array.isArray(payload.analysisOhlc)&&payload.analysisOhlc.length>=60){
+    sourceRows=payload.analysisOhlc;
+    analysisTf=payload.technical.timeframe||payload.candles.analysisTimeframe||'5m';
+   }
+   if(!sourceRows||sourceRows.length<60)throw new Error(payload.candles?.analysisError||payload.candles?.error||'مصدر الذهب لم يرجع 60 شمعة OHLC صالحة للتحليل.');
+   const rows=sourceRows.map(x=>({t:Math.floor(Date.parse(x.time)/1000),o:+x.open,h:+x.high,l:+x.low,c:+x.close,v:Number.isFinite(+x.volume)?+x.volume:0})).filter(x=>[x.t,x.o,x.h,x.l,x.c].every(Number.isFinite)&&x.c>0&&x.h>=x.l&&x.h>=Math.max(x.o,x.c)&&x.l<=Math.min(x.o,x.c)).sort((a,b)=>a.t-b.t);
    if(rows.length<60)throw new Error('عدد شموع الذهب الصحيحة أقل من 60 بعد التحقق من OHLC.');
-   if(live()){live().srcName=live().srcName||{};live().srcName.xau=payload.candles.source||'XAUUSD Spot-aligned OHLC';}
-   return cleanBars({candles:rows.map(x=>[x.t,x.o,x.h,x.l,x.c,x.v]),trades:[]},tf,sym);
+   if(live()){live().srcName=live().srcName||{};live().srcName.xau=(payload.candles.source||'XAUUSD Spot-aligned OHLC')+(analysisTf!==requestTf?' · تحليل '+analysisTf:'');}
+   const cleaned=cleanBars({candles:rows.map(x=>[x.t,x.o,x.h,x.l,x.c,x.v]),trades:[]},analysisTf,sym);
+   cleaned.analysisTimeframe=analysisTf;
+   return cleaned;
   }
   const l=live();if(!l||typeof l.get!=='function')throw new Error('محرك البيانات الحية غير جاهز');
   const pack=await l.get(sym,tf,force);return cleanBars(pack,tf,sym);
@@ -25873,7 +25894,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  function renderMetrics(a){$('satiMetrics').innerHTML=[['السعر عند إغلاق الشمعة',fmt(a.last,6)],['RSI 14',fmt(a.rsi,1)],['EMA 20',fmt(a.e20,6)],['EMA 50',fmt(a.e50,6)],['MACD Histogram',fmt(a.hist,6)],['ATR 14',fmt(a.atr,6)],['الحجم / المتوسط',fmt(a.volRatio,2)+'x'],['توافق صعود / هبوط',a.bull+' / '+a.bear]].map(x=>'<div class="sati-card"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('')}
  function renderMain(a,sym,tf){
   lastAnalysis=a;lastAnalysisSym=sym;lastAnalysisTf=tf;
-  $('satiSymbol').textContent=NAMES[sym]||sym.toUpperCase();$('satiTimeframe').textContent=tf;$('satiSource').textContent='المصدر: '+(live()?.srcName?.[sym]||'exchange');$('satiLastUpdate').textContent='آخر شمعة مغلقة: '+fmtTime(a.bar);
+  $('satiSymbol').textContent=NAMES[sym]||sym.toUpperCase();$('satiTimeframe').textContent=tf+(a.tf!==tf?' · تحليل '+a.tf:'');$('satiSource').textContent='المصدر: '+(live()?.srcName?.[sym]||'exchange');$('satiLastUpdate').textContent='آخر شمعة مغلقة: '+fmtTime(a.bar);
   const e=$('satiMainSignal');e.className='sati-signal '+signalClass(a.signal);e.textContent=(a.signal==='BUY'?'BUY — ميل صاعد':a.signal==='SELL'?'SELL — ميل هابط':'NEUTRAL — لا توجد أفضلية كافية')+' | '+a.bull+' عوامل صعودية مقابل '+a.bear+' هبوطية';
   renderMetrics(a);$('satiReasons').innerHTML=a.reasons.map(x=>'<div class="sati-kv"><span>'+esc(x)+'</span><b>✓</b></div>').join('');
   const st=a.structure||{},status=st.setup==='BUY'?'سحب سيولة شرائية + اندفاع':st.setup==='SELL'?'سحب سيولة بيعية + اندفاع':st.bosUp?'كسر هيكل صاعد':st.bosDown?'كسر هيكل هابط':'لا يوجد تأكيد هيكلي مكتمل';
@@ -25881,7 +25902,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  async function refreshAI(){
   const sym=currentSym(),tf=currentTf();if(!COINS.includes(sym))throw new Error('اختر أصلاً مدعوماً للتحليل المتقدم');
-  setTop('جارٍ تحديث الشموع…');const bars=await getBars(sym,tf,true);const a=analyze(bars,tf);lastBars=bars;renderMain(a,sym,tf);setTop('البيانات محدثة',true);await checkPaperExits(sym,bars,tf);renderAccount();return a;
+  setTop('جارٍ تحديث الشموع…');const bars=await getBars(sym,tf,true);const analysisTf=bars.analysisTimeframe||tf;const a=analyze(bars,analysisTf);a.chartTimeframe=tf;lastBars=bars;renderMain(a,sym,tf);setTop('البيانات محدثة',true);await checkPaperExits(sym,bars,tf);renderAccount();return a;
  }
  async function runMTF(){
   const sym=currentSym();if(!COINS.includes(sym))throw new Error('اختر أصلاً مدعوماً للتحليل متعدد الفريمات');
@@ -28403,7 +28424,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       const rows = d.data.ohlc.map(k => ({ t: Math.floor(Date.parse(k.time) / 1000), o: +k.open, h: +k.high, l: +k.low, c: +k.close, v: 0 }))
         .filter(k => Number.isFinite(k.t) && [k.o,k.h,k.l,k.c].every(Number.isFinite) && k.l > 0 && k.h >= k.l)
         .sort((a,b) => a.t-b.t);
-      if (rows.length < Math.min(30, limit)) throw new Error('Gold API returned too few valid XAUUSD candles: ' + rows.length);
+      if (rows.length < Math.min(tf === '1m' ? 10 : 30, limit)) throw new Error('Gold API returned too few valid XAUUSD candles: ' + rows.length);
       return rows.slice(-limit);
     },
 
@@ -33600,7 +33621,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  let autoTimer=null, scanning=false, autoTradeTimer=null, autoTradeBusy=false, monitorTimer=null, autoLastBar={}, lastMTFConsensus=null;
  function live(){return window.__LIVE||null}
  function currentSym(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.sym||l?.sym;return v==='btc'?'btc':(COINS.includes(v)?v:(v||'btc'))}
- function currentTf(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.tf||l?.tf;const sym=currentSym();return sym==='xau'&&['4h','1d'].includes(v)?v:sym==='xau'?'1h':(SEC[v]?v:'15m')}
+ function currentTf(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.tf||l?.tf;const sym=currentSym();return SEC[v]?v:(sym==='xau'?'1h':'15m')}
  function tfLabel(tf){return tf}
  function fmtTime(t){try{return new Date(t*1000).toLocaleString()}catch(e){return '—'}}
  function setTop(text,good){const e=$('satiTopStatus');e.textContent=text;e.className='sati-badge'+(good===true?' good':good===false?' bad':'')}
@@ -33618,19 +33639,26 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  async function getBars(sym,tf,force=true){
   if(sym==='xau'){
-   if(!['1h','4h','1d'].includes(tf))throw new Error('تحليل الذهب متاح على فريم الساعة و4 ساعات واليومي فقط؛ لا توجد شموع أدق موثقة حالياً.');
-   const response=await fetch('/api/market?action=gold&interval='+encodeURIComponent(tf),{cache:'no-store'});
+   const requestTf=SEC[tf]?tf:'1h';
+   const response=await fetch('/api/market?action=gold&interval='+encodeURIComponent(requestTf),{cache:'no-store'});
    if(!response.ok)throw new Error('تعذر تحميل بيانات الذهب الحقيقية: HTTP '+response.status);
    const envelope=await response.json(),payload=envelope?.data||envelope;
    if(envelope?.ok===false||payload?.symbol!=='XAUUSD')throw new Error(envelope?.error||payload?.candles?.error||'استجابة مزود الذهب غير صالحة.');
-   if(payload.alignment?.status!=='aligned'||payload.candles?.status!=='ok'||!payload.technical||!(Number(payload.price)>0))throw new Error('تم إيقاف تحليل الذهب: السعر المرجعي والشموع التاريخية غير متطابقة أو غير مكتملة؛ لن يصدر الساطي إشارة من بيانات غير موثوقة.');
+   if(!['aligned','current_bar_updated'].includes(payload.alignment?.status)||payload.candles?.status!=='ok'||!payload.technical||!(Number(payload.price)>0))throw new Error('تم إيقاف تحليل الذهب: السعر المرجعي والشموع التاريخية غير متطابقة أو غير مكتملة؛ لن يصدر الساطي إشارة من بيانات غير موثوقة.');
    const gap=Math.abs((Number(payload.technical.price)-Number(payload.price))/Number(payload.price));
    if(!Number.isFinite(gap)||gap>0.001)throw new Error('تم إيقاف تحليل الذهب بسبب اختلاف السعر التحليلي عن السعر المرجعي.');
-   if(!Array.isArray(payload.ohlc)||payload.ohlc.length<60)throw new Error(payload.candles?.error||'مصدر الذهب لم يرجع 60 شمعة OHLC صالحة على الأقل.');
-   const rows=payload.ohlc.map(x=>({t:Math.floor(Date.parse(x.time)/1000),o:+x.open,h:+x.high,l:+x.low,c:+x.close,v:Number.isFinite(+x.volume)?+x.volume:0})).filter(x=>[x.t,x.o,x.h,x.l,x.c].every(Number.isFinite)&&x.c>0&&x.h>=x.l&&x.h>=Math.max(x.o,x.c)&&x.l<=Math.min(x.o,x.c)).sort((a,b)=>a.t-b.t);
+   let sourceRows=Array.isArray(payload.ohlc)?payload.ohlc:null,analysisTf=requestTf;
+   if((!sourceRows||sourceRows.length<60)&&Array.isArray(payload.analysisOhlc)&&payload.analysisOhlc.length>=60){
+    sourceRows=payload.analysisOhlc;
+    analysisTf=payload.technical.timeframe||payload.candles.analysisTimeframe||'5m';
+   }
+   if(!sourceRows||sourceRows.length<60)throw new Error(payload.candles?.analysisError||payload.candles?.error||'مصدر الذهب لم يرجع 60 شمعة OHLC صالحة للتحليل.');
+   const rows=sourceRows.map(x=>({t:Math.floor(Date.parse(x.time)/1000),o:+x.open,h:+x.high,l:+x.low,c:+x.close,v:Number.isFinite(+x.volume)?+x.volume:0})).filter(x=>[x.t,x.o,x.h,x.l,x.c].every(Number.isFinite)&&x.c>0&&x.h>=x.l&&x.h>=Math.max(x.o,x.c)&&x.l<=Math.min(x.o,x.c)).sort((a,b)=>a.t-b.t);
    if(rows.length<60)throw new Error('عدد شموع الذهب الصحيحة أقل من 60 بعد التحقق من OHLC.');
-   if(live()){live().srcName=live().srcName||{};live().srcName.xau=payload.candles.source||'XAUUSD Spot-aligned OHLC';}
-   return cleanBars({candles:rows.map(x=>[x.t,x.o,x.h,x.l,x.c,x.v]),trades:[]},tf,sym);
+   if(live()){live().srcName=live().srcName||{};live().srcName.xau=(payload.candles.source||'XAUUSD Spot-aligned OHLC')+(analysisTf!==requestTf?' · تحليل '+analysisTf:'');}
+   const cleaned=cleanBars({candles:rows.map(x=>[x.t,x.o,x.h,x.l,x.c,x.v]),trades:[]},analysisTf,sym);
+   cleaned.analysisTimeframe=analysisTf;
+   return cleaned;
   }
   const l=live();if(!l||typeof l.get!=='function')throw new Error('محرك البيانات الحية غير جاهز');
   const pack=await l.get(sym,tf,force);return cleanBars(pack,tf,sym);
@@ -33662,7 +33690,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  function renderMetrics(a){$('satiMetrics').innerHTML=[['السعر عند إغلاق الشمعة',fmt(a.last,6)],['RSI 14',fmt(a.rsi,1)],['EMA 20',fmt(a.e20,6)],['EMA 50',fmt(a.e50,6)],['MACD Histogram',fmt(a.hist,6)],['ATR 14',fmt(a.atr,6)],['الحجم / المتوسط',fmt(a.volRatio,2)+'x'],['توافق صعود / هبوط',a.bull+' / '+a.bear]].map(x=>'<div class="sati-card"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('')}
  function renderMain(a,sym,tf){
   lastAnalysis=a;lastAnalysisSym=sym;lastAnalysisTf=tf;
-  $('satiSymbol').textContent=NAMES[sym]||sym.toUpperCase();$('satiTimeframe').textContent=tf;$('satiSource').textContent='المصدر: '+(live()?.srcName?.[sym]||'exchange');$('satiLastUpdate').textContent='آخر شمعة مغلقة: '+fmtTime(a.bar);
+  $('satiSymbol').textContent=NAMES[sym]||sym.toUpperCase();$('satiTimeframe').textContent=tf+(a.tf!==tf?' · تحليل '+a.tf:'');$('satiSource').textContent='المصدر: '+(live()?.srcName?.[sym]||'exchange');$('satiLastUpdate').textContent='آخر شمعة مغلقة: '+fmtTime(a.bar);
   const e=$('satiMainSignal');e.className='sati-signal '+signalClass(a.signal);e.textContent=(a.signal==='BUY'?'BUY — ميل صاعد':a.signal==='SELL'?'SELL — ميل هابط':'NEUTRAL — لا توجد أفضلية كافية')+' | '+a.bull+' عوامل صعودية مقابل '+a.bear+' هبوطية';
   renderMetrics(a);$('satiReasons').innerHTML=a.reasons.map(x=>'<div class="sati-kv"><span>'+esc(x)+'</span><b>✓</b></div>').join('');
   const st=a.structure||{},status=st.setup==='BUY'?'سحب سيولة شرائية + اندفاع':st.setup==='SELL'?'سحب سيولة بيعية + اندفاع':st.bosUp?'كسر هيكل صاعد':st.bosDown?'كسر هيكل هابط':'لا يوجد تأكيد هيكلي مكتمل';
@@ -33670,7 +33698,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  async function refreshAI(){
   const sym=currentSym(),tf=currentTf();if(!COINS.includes(sym))throw new Error('اختر أصلاً مدعوماً للتحليل المتقدم');
-  setTop('جارٍ تحديث الشموع…');const bars=await getBars(sym,tf,true);const a=analyze(bars,tf);lastBars=bars;renderMain(a,sym,tf);setTop('البيانات محدثة',true);await checkPaperExits(sym,bars,tf);renderAccount();return a;
+  setTop('جارٍ تحديث الشموع…');const bars=await getBars(sym,tf,true);const analysisTf=bars.analysisTimeframe||tf;const a=analyze(bars,analysisTf);a.chartTimeframe=tf;lastBars=bars;renderMain(a,sym,tf);setTop('البيانات محدثة',true);await checkPaperExits(sym,bars,tf);renderAccount();return a;
  }
  async function runMTF(){
   const sym=currentSym();if(!COINS.includes(sym))throw new Error('اختر أصلاً مدعوماً للتحليل متعدد الفريمات');
