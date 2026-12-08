@@ -304,6 +304,39 @@
     }).join('') || '<article class="sati-tv-result">لا توجد نتائج تحليل بعد.</article>';
   }
 
+  async function fetchCryptoFallback(symbol, timeframe) {
+    const pairs = {
+      btc:'BTCUSDT', eth:'ETHUSDT', bnb:'BNBUSDT', sol:'SOLUSDT',
+      xrp:'XRPUSDT', ada:'ADAUSDT', doge:'DOGEUSDT', link:'LINKUSDT',
+      avax:'AVAXUSDT', ltc:'LTCUSDT', dot:'DOTUSDT', trx:'TRXUSDT',
+      sui:'SUIUSDT', near:'NEARUSDT'
+    };
+    const pair = pairs[symbol];
+    if (!pair) throw new Error('هذا الزوج غير مدعوم في مصدر شموع Binance الاحتياطي.');
+    const response = await fetch('/api/crypto-candles?symbol=' + encodeURIComponent(pair) + '&interval=' + encodeURIComponent(timeframe) + '&limit=500', {
+      cache: 'no-store', headers: { accept: 'application/json' }
+    });
+    let payload;
+    try { payload = await response.json(); }
+    catch (_) { throw new Error('استجابة مصدر شموع Binance ليست JSON صالحاً.'); }
+    if (!response.ok || !payload || payload.ok !== true || !Array.isArray(payload.candles)) {
+      throw new Error((payload && payload.error) || 'تعذر تحميل شموع ' + pair + ' من Binance.');
+    }
+    const intervals = { '1m':60, '5m':300, '15m':900, '30m':1800, '1h':3600, '4h':14400, '1d':86400 };
+    const seconds = intervals[timeframe];
+    const now = Math.floor(Date.now() / 1000);
+    const bars = payload.candles.map(row => ({
+      t:Number(row.t), o:Number(row.o), h:Number(row.h), l:Number(row.l),
+      c:Number(row.c), v:Number(row.v || 0)
+    })).filter(bar =>
+      [bar.t,bar.o,bar.h,bar.l,bar.c,bar.v].every(Number.isFinite) &&
+      bar.c > 0 && bar.h >= Math.max(bar.o,bar.c,bar.l) &&
+      bar.l <= Math.min(bar.o,bar.c) && bar.t + seconds <= now
+    ).sort((a,b)=>a.t-b.t);
+    if (bars.length < 60) throw new Error('شموع ' + pair + ' المغلقة أقل من 60 شمعة.');
+    return bars;
+  }
+
   async function refreshData(forceFit) {
     if (!state.open) return;
     let selection;
@@ -324,17 +357,29 @@
       const api = terminal();
       let loadedTimeframe = selection.timeframe;
       let bars;
+      let usedCryptoFallback = false;
       try {
         bars = await api.getBars(selection.symbol, loadedTimeframe, true);
         if (!Array.isArray(bars) || bars.length < 30) throw new Error('عدد الشموع غير كافٍ لرسم الشارت والتحليل.');
       } catch (primaryError) {
-        // Gold's provider exposes reliable native 15m candles even when the current
-        // terminal interval is temporarily unavailable. Retry that interval only.
-        if (selection.symbol !== 'xau' || loadedTimeframe === '15m') throw primaryError;
-        loadedTimeframe = '15m';
-        setStatus('الفريم المحدد غير متاح للذهب الآن؛ إعادة المحاولة على 15m…');
-        bars = await api.getBars(selection.symbol, loadedTimeframe, true);
-        if (!Array.isArray(bars) || bars.length < 30) throw new Error('بيانات الذهب لا تحتوي عدداً كافياً من الشموع المغلقة.');
+        if (selection.symbol === 'xau') {
+          // Keep the existing XAUUSD native spot source untouched.
+          if (loadedTimeframe === '15m') throw primaryError;
+          loadedTimeframe = '15m';
+          setStatus('الفريم المحدد غير متاح للذهب الآن؛ إعادة المحاولة على 15m…');
+          bars = await api.getBars(selection.symbol, loadedTimeframe, true);
+          if (!Array.isArray(bars) || bars.length < 30) throw new Error('بيانات الذهب لا تحتوي عدداً كافياً من الشموع المغلقة.');
+        } else {
+          // Some deployments can render the terminal without initializing the legacy
+          // window.__LIVE bundle. Use the existing Binance Spot OHLCV provider instead.
+          setStatus('محرك الشموع الداخلي غير جاهز؛ تحميل شموع ' + selection.symbol.toUpperCase() + ' من Binance…');
+          try {
+            bars = await fetchCryptoFallback(selection.symbol, loadedTimeframe);
+            usedCryptoFallback = true;
+          } catch (fallbackError) {
+            throw new Error('فشل محرك الشموع: ' + primaryError.message + ' · مصدر Binance: ' + fallbackError.message);
+          }
+        }
       }
       if (!state.open || requestId !== state.requestId) return;
       state.bars = bars.filter(x => [x.t, x.o, x.h, x.l, x.c].every(Number.isFinite) && x.c > 0 && x.h >= x.l);
@@ -365,7 +410,8 @@
       setStatus(
         'تم تحليل ' + state.bars.length + ' شمعة مغلقة · ' + state.strategyResults.length +
         ' استراتيجيات مستقلة · ' + actions.length + ' إشارات قابلة للعرض' +
-        (loadedTimeframe !== selection.timeframe ? ' · فريم الذهب البديل 15m' : ''),
+        (loadedTimeframe !== selection.timeframe ? ' · فريم الذهب البديل 15m' : '') +
+        (usedCryptoFallback ? ' · Binance Spot OHLCV' : ''),
         'good'
       );
     } catch (error) {
