@@ -10658,9 +10658,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  function boot(){account=read(KEYS.account,{balance:10000,initial:10000});journal=read(KEYS.journal,[]);trades=read(KEYS.trades,[]);$('satiBalanceInput').value=account.balance||10000;bind();renderAccount();renderExternalIntel();syncChartLevels();window.__SATI_REFRESH_CHART_FLOW__=refreshChartOrderFlow;refreshChartOrderFlow().catch(()=>{});if(orderFlowTimer)clearInterval(orderFlowTimer);orderFlowTimer=setInterval(()=>refreshChartOrderFlow().catch(()=>{}),30000);monitorTimer=setInterval(()=>monitorPaperTrades().catch(()=>{}),15000);setTop('جاهز للاتصال',true)}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
- window.__SATI_TERMINAL__={refreshAll,runMTF,runLiquidity,runBacktest,scanMarkets,runRadar};
+ window.__SATI_TERMINAL__={refreshAll,runMTF,runLiquidity,runBacktest,scanMarkets,runRadar,getBars,currentSym,currentTf,NAMES};
 })();
 </script>
+<script src="/sati-strategy-engine.js" defer></script>
 
 <script src="/stream-hub.js" defer></script>
 <script src="/market-pulse.js" defer></script>
@@ -18464,9 +18465,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  function boot(){account=read(KEYS.account,{balance:10000,initial:10000});journal=read(KEYS.journal,[]);trades=read(KEYS.trades,[]);$('satiBalanceInput').value=account.balance||10000;bind();renderAccount();renderExternalIntel();syncChartLevels();window.__SATI_REFRESH_CHART_FLOW__=refreshChartOrderFlow;refreshChartOrderFlow().catch(()=>{});if(orderFlowTimer)clearInterval(orderFlowTimer);orderFlowTimer=setInterval(()=>refreshChartOrderFlow().catch(()=>{}),30000);monitorTimer=setInterval(()=>monitorPaperTrades().catch(()=>{}),15000);setTop('جاهز للاتصال',true)}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
- window.__SATI_TERMINAL__={refreshAll,runMTF,runLiquidity,runBacktest,scanMarkets,runRadar};
+ window.__SATI_TERMINAL__={refreshAll,runMTF,runLiquidity,runBacktest,scanMarkets,runRadar,getBars,currentSym,currentTf,NAMES};
 })();
 </script>
+<script src="/sati-strategy-engine.js" defer></script>
 
 <script src="/stream-hub.js" defer></script>
 <script src="/market-pulse.js" defer></script>
@@ -26273,9 +26275,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  function boot(){account=read(KEYS.account,{balance:10000,initial:10000});journal=read(KEYS.journal,[]);trades=read(KEYS.trades,[]);$('satiBalanceInput').value=account.balance||10000;bind();renderAccount();renderExternalIntel();syncChartLevels();window.__SATI_REFRESH_CHART_FLOW__=refreshChartOrderFlow;refreshChartOrderFlow().catch(()=>{});if(orderFlowTimer)clearInterval(orderFlowTimer);orderFlowTimer=setInterval(()=>refreshChartOrderFlow().catch(()=>{}),30000);monitorTimer=setInterval(()=>monitorPaperTrades().catch(()=>{}),15000);setTop('جاهز للاتصال',true)}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
- window.__SATI_TERMINAL__={refreshAll,runMTF,runLiquidity,runBacktest,scanMarkets,runRadar};
+ window.__SATI_TERMINAL__={refreshAll,runMTF,runLiquidity,runBacktest,scanMarkets,runRadar,getBars,currentSym,currentTf,NAMES};
 })();
 </script>
+<script src="/sati-strategy-engine.js" defer></script>
 
 <script src="/stream-hub.js" defer></script>
 <script src="/market-pulse.js" defer></script>
@@ -34079,9 +34082,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  function boot(){account=read(KEYS.account,{balance:10000,initial:10000});journal=read(KEYS.journal,[]);trades=read(KEYS.trades,[]);$('satiBalanceInput').value=account.balance||10000;bind();renderAccount();renderExternalIntel();syncChartLevels();window.__SATI_REFRESH_CHART_FLOW__=refreshChartOrderFlow;refreshChartOrderFlow().catch(()=>{});if(orderFlowTimer)clearInterval(orderFlowTimer);orderFlowTimer=setInterval(()=>refreshChartOrderFlow().catch(()=>{}),30000);monitorTimer=setInterval(()=>monitorPaperTrades().catch(()=>{}),15000);setTop('جاهز للاتصال',true)}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
- window.__SATI_TERMINAL__={refreshAll,runMTF,runLiquidity,runBacktest,scanMarkets,runRadar};
+ window.__SATI_TERMINAL__={refreshAll,runMTF,runLiquidity,runBacktest,scanMarkets,runRadar,getBars,currentSym,currentTf,NAMES};
 })();
 </script>
+<script src="/sati-strategy-engine.js" defer></script>
 
 <script src="/stream-hub.js" defer></script>
 <script src="/market-pulse.js" defer></script>
