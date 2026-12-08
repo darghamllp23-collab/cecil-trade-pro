@@ -5156,17 +5156,10 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       const cfg = SYMBOLS[sym].live;
       let url, onOpen = null, onMsg;
 
-      if (sym === 'xau') {
-        // Binance USD-M TradFi perpetual XAUUSDT: real exchange trades over the market WebSocket.
-        // The existing XAUUSD spot quote poller remains only as a fallback.
-        url = 'wss://fstream.binance.com/market/ws/xauusdt@aggTrade';
-        onMsg = ev => {
-          try {
-            const m = JSON.parse(ev.data);
-            if (m && m.p && m.T) this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q, m.m === true);
-          } catch (e) {}
-        };
-      } else if (cfg.kind === 'goldApi') {
+      if (sym === 'xau' || cfg.kind === 'goldApi') {
+        // XAUUSD must stay on the broker-style spot quote. Do not mix a
+        // tokenized-gold or futures contract WebSocket into the spot chart.
+        // Keep the existing fast 750ms spot poll below as the live updater.
         url = null;
       } else if (cfg.kind === 'binance') {
         url = 'wss://data-stream.binance.vision/ws/' + cfg.symbol.toLowerCase() + '@trade';
@@ -10260,7 +10253,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    if(!response.ok)throw new Error('تعذر تحميل بيانات الذهب الحقيقية: HTTP '+response.status);
    const envelope=await response.json(),payload=envelope?.data||envelope;
    if(envelope?.ok===false||payload?.symbol!=='XAUUSD')throw new Error(envelope?.error||payload?.candles?.error||'استجابة مزود الذهب غير صالحة.');
-   if(payload.alignment?.status!=='aligned'||payload.candles?.status!=='ok'||!payload.technical||!(Number(payload.price)>0))throw new Error('تم إيقاف تحليل الذهب: السعر المرجعي والشموع التاريخية غير متطابقة أو غير مكتملة؛ لن يصدر الساطي إشارة من بيانات غير موثوقة.');
+   if(!['aligned','current_bar_updated'].includes(payload.alignment?.status)||payload.candles?.status!=='ok'||!payload.technical||!(Number(payload.price)>0))throw new Error('تم إيقاف تحليل الذهب: السعر المرجعي والشموع التاريخية غير متطابقة أو غير مكتملة؛ لن يصدر الساطي إشارة من بيانات غير موثوقة.');
    const gap=Math.abs((Number(payload.technical.price)-Number(payload.price))/Number(payload.price));
    if(!Number.isFinite(gap)||gap>0.001)throw new Error('تم إيقاف تحليل الذهب بسبب اختلاف السعر التحليلي عن السعر المرجعي.');
    if(!Array.isArray(payload.ohlc)||payload.ohlc.length<60)throw new Error(payload.candles?.error||'مصدر الذهب لم يرجع 60 شمعة OHLC صالحة على الأقل.');
