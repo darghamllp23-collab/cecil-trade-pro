@@ -313,7 +313,7 @@ async function settle(fn) {
 module.exports = async function handler(req, res) {
   const action = String(req.query && req.query.action || 'all').toLowerCase();
   // Live XAUUSD spot quotes must not sit behind the 10-second shared cache.
-  res.setHeader('Cache-Control', action === 'gold-price' ? 'no-store, max-age=0, must-revalidate' : 's-maxage=10, stale-while-revalidate=30');
+  res.setHeader('Cache-Control', (action === 'gold' || action === 'gold-price') ? 'no-store, max-age=0, must-revalidate' : 's-maxage=10, stale-while-revalidate=30');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   if (req.method !== 'GET') { res.setHeader('Allow', 'GET'); return res.status(405).json({ error: 'Method not allowed' }); }
