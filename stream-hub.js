@@ -137,7 +137,8 @@
   }
 
   const api = Object.freeze({
-    version: '1.0.0',
+    version: '1.0.1',
+    publish: publish,
     subscribe: subscribe,
     latest: latest,
     snapshot: snapshot,
@@ -211,9 +212,12 @@
     live.onTick = function (symbol, rawPrice, timestamp, size) {
       const beforeTick = this.lastTick;
       const beforePrice = this.price;
+      const beforeEventCount = eventCount;
       const result = originalOnTick.apply(this, arguments);
       const accepted = this.lastTick !== beforeTick || this.price !== beforePrice;
-      if (accepted && !this.stale?.[symbol] && Number.isFinite(Number(this.price)) && Number(this.price) > 0) {
+      // The terminal's onTick already publishes when the shared API is present.
+      // Publish here only as a compatibility fallback, never twice for one tick.
+      if (accepted && eventCount === beforeEventCount && !this.stale?.[symbol] && Number.isFinite(Number(this.price)) && Number(this.price) > 0) {
         const normalized = normalizeSymbol(symbol);
         publish({
           symbol: normalized,
