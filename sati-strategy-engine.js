@@ -81,9 +81,38 @@
     return null;
   }
   function chartPattern(c,bars){
-    const {i,b,a,highPivots,lowPivots}=c,hs=highPivots.filter(x=>x.i>i-75),ls=lowPivots.filter(x=>x.i>i-75);
-    if(hs.length>=2){const p=hs[hs.length-1],q=hs[hs.length-2],neck=bars.slice(q.i+1,p.i).reduce((m,x)=>Math.min(m,x.l),Infinity);if(p.i-q.i>=5&&Math.abs(p.price-q.price)<=a*.45&&b.c<neck-a*.05)return plan(c,'SELL',Math.max(p.price,q.price)+a*.15,['قمتان محوريتان متقاربتان ضمن هامش 0.45 ATR','تم تحديد خط العنق بين القمتين','إغلاق مكتمل أسفل خط العنق أكد نموذج القمة المزدوجة','الهدف النهائي بإسقاط ارتفاع النموذج أسفل خط العنق'],{level:neck,patternTarget:neck-(Math.max(p.price,q.price)-neck)});}
-    if(ls.length>=2){const p=ls[ls.length-1],q=ls[ls.length-2],neck=bars.slice(q.i+1,p.i).reduce((m,x)=>Math.max(m,x.h),-Infinity);if(p.i-q.i>=5&&Math.abs(p.price-q.price)<=a*.45&&b.c>neck+a*.05)return plan(c,'BUY',Math.min(p.price,q.price)-a*.15,['قاعان محوريان متقاربان ضمن هامش 0.45 ATR','تم تحديد خط العنق بين القاعين','إغلاق مكتمل فوق خط العنق أكد نموذج القاع المزدوج','الهدف النهائي بإسقاط ارتفاع النموذج فوق خط العنق'],{level:neck,patternTarget:neck+(neck-Math.min(p.price,q.price))});}
+    const {i,b,a,highPivots,lowPivots}=c,hs=highPivots.filter(x=>x.i>i-90),ls=lowPivots.filter(x=>x.i>i-90);
+    for(const n of [3,2]){
+      if(hs.length>=n){const group=hs.slice(-n),prices=group.map(x=>x.price),top=Math.max(...prices),neck=bars.slice(group[0].i+1,group[group.length-1].i).reduce((m,x)=>Math.min(m,x.l),Infinity),spaced=group.every((x,j)=>j===0||x.i-group[j-1].i>=4);
+        if(spaced&&top-Math.min(...prices)<=a*.5&&Number.isFinite(neck)&&b.c<neck-a*.05)return plan(c,'SELL',top+a*.15,[n===3?'ثلاث قمم محورية متقاربة ضمن هامش 0.5 ATR':'قمتان محوريتان متقاربتان ضمن هامش 0.5 ATR','تم تحديد خط العنق بين القمم','إغلاق مكتمل أسفل خط العنق أكد النموذج الانعكاسي','الهدف النهائي بإسقاط ارتفاع النموذج أسفل خط العنق'],{level:neck,patternTarget:neck-(top-neck)});
+      }
+      if(ls.length>=n){const group=ls.slice(-n),prices=group.map(x=>x.price),bottom=Math.min(...prices),neck=bars.slice(group[0].i+1,group[group.length-1].i).reduce((m,x)=>Math.max(m,x.h),-Infinity),spaced=group.every((x,j)=>j===0||x.i-group[j-1].i>=4);
+        if(spaced&&Math.max(...prices)-bottom<=a*.5&&Number.isFinite(neck)&&b.c>neck+a*.05)return plan(c,'BUY',bottom-a*.15,[n===3?'ثلاثة قيعان محورية متقاربة ضمن هامش 0.5 ATR':'قاعان محوريتان متقاربان ضمن هامش 0.5 ATR','تم تحديد خط العنق بين القيعان','إغلاق مكتمل فوق خط العنق أكد النموذج الانعكاسي','الهدف النهائي بإسقاط ارتفاع النموذج فوق خط العنق'],{level:neck,patternTarget:neck+(neck-bottom)});
+      }
+    }
+    return null;
+  }
+  function continuation(c,bars){
+    const {i,b,a,e20,e50,highPivots,lowPivots}=c;if(i<45)return null;
+    const hs=highPivots.filter(x=>x.i>i-35),ls=lowPivots.filter(x=>x.i>i-35);
+    if(hs.length>=2&&ls.length>=2){
+      const h1=hs[hs.length-2],h2=hs[hs.length-1],l1=ls[ls.length-2],l2=ls[ls.length-1];
+      const lowerHigh=h2.price<h1.price-a*.18,higherLow=l2.price>l1.price+a*.18;
+      const flatHigh=Math.abs(h2.price-h1.price)<=a*.35,flatLow=Math.abs(l2.price-l1.price)<=a*.35;
+      if(flatHigh&&higherLow&&b.c>Math.max(h1.price,h2.price)+a*.05)return plan(c,'BUY',Math.min(l1.price,l2.price)-a*.15,['حد علوي شبه أفقي مع قيعان صاعدة: مثلث صاعد','إغلاق مكتمل فوق مقاومة النموذج','الاختراق أكد استمرار الضغط الشرائي']);
+      if(lowerHigh&&flatLow&&b.c<Math.min(l1.price,l2.price)-a*.05)return plan(c,'SELL',Math.max(h1.price,h2.price)+a*.15,['قمم هابطة مع دعم شبه أفقي: مثلث هابط','إغلاق مكتمل تحت دعم النموذج','الكسر أكد استمرار الضغط البيعي']);
+      if(lowerHigh&&higherLow){
+        if(b.c>Math.max(h1.price,h2.price)+a*.05&&e20>e50)return plan(c,'BUY',Math.min(l1.price,l2.price)-a*.15,['قمم هابطة وقيعان صاعدة: مثلث متماثل','الإغلاق اخترق الحد العلوي','الاتجاه السابق صاعد ويدعم الاستمرارية']);
+        if(b.c<Math.min(l1.price,l2.price)-a*.05&&e20<e50)return plan(c,'SELL',Math.max(h1.price,h2.price)+a*.15,['قمم هابطة وقيعان صاعدة: مثلث متماثل','الإغلاق كسر الحد السفلي','الاتجاه السابق هابط ويدعم الاستمرارية']);
+      }
+    }
+    const impulseBars=bars.slice(Math.max(20,i-12),i-4);
+    for(let k=impulseBars.length-1;k>=0;k--){const x=impulseBars[k],idx=bars.indexOf(x),height=body(x);if(height<a*1.1)continue;
+      const base=bars.slice(idx+1,i);if(base.length<3||base.length>8)continue;
+      const hi=Math.max(...base.map(z=>z.h)),lo=Math.min(...base.map(z=>z.l)),retracement=x.c>x.o?(x.c-lo)/height:(hi-x.c)/height;
+      if(x.c>x.o&&retracement<=.55&&b.c>hi&&isBull(b)&&e20>e50)return plan(c,'BUY',lo-a*.15,['اندفاع صاعد سبق فترة تماسك قصيرة: علم/راية محتملة','التصحيح لم يتجاوز 55% من جسم الاندفاع','إغلاق مكتمل فوق حد التماسك أكد الاستمرارية']);
+      if(x.c<x.o&&retracement<=.55&&b.c<lo&&isBear(b)&&e20<e50)return plan(c,'SELL',hi+a*.15,['اندفاع هابط سبق فترة تماسك قصيرة: علم/راية محتملة','التصحيح لم يتجاوز 55% من جسم الاندفاع','إغلاق مكتمل تحت حد التماسك أكد الاستمرارية']);
+    }
     return null;
   }
   function priceAction(c,bars){
