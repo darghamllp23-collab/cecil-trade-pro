@@ -83,6 +83,37 @@ function resampleGoldRows(rows, interval) {
   out.source = 'XAUUSD 1h resampled to ' + interval;
   return out;
 }
+function dedupeGoldRows(rows, interval) {
+  // Normalize provider output before it reaches the chart: one OHLC candle per
+  // source timestamp, sorted oldest-to-newest. Duplicate rows are merged rather
+  // than silently dropping extrema from the same candle.
+  const byTime = new Map();
+  for (const row of rows || []) {
+    const ms = Date.parse(row && row.time);
+    const values = [Number(row && row.open), Number(row && row.high), Number(row && row.low), Number(row && row.close)];
+    if (!Number.isFinite(ms) || !values.every(Number.isFinite) || values[2] <= 0 || values[1] < values[2]) continue;
+    const key = Math.floor(ms / 1000);
+    const prior = byTime.get(key);
+    if (!prior) {
+      byTime.set(key, {
+        ...row,
+        time: new Date(ms).toISOString(),
+        open: values[0], high: values[1], low: values[2], close: values[3],
+        volume: Number.isFinite(Number(row.volume)) ? Number(row.volume) : 0
+      });
+    } else {
+      prior.high = Math.max(prior.high, values[1]);
+      prior.low = Math.min(prior.low, values[2]);
+      prior.close = values[3];
+      prior.volume += Number.isFinite(Number(row.volume)) ? Number(row.volume) : 0;
+    }
+  }
+  const out = Array.from(byTime.values()).sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  for (const key of ['source', 'dataState', 'updatedAt']) if (rows && rows[key] != null) out[key] = rows[key];
+  out.interval = interval;
+  out.duplicateRowsRemoved = Math.max(0, (rows || []).length - out.length);
+  return out;
+}
 async function goldCandles(interval = '1h') {
   const allowed = ['1m','5m','15m','30m','1h','4h','1d'];
   const intervalName = allowed.includes(interval) ? interval : '1h';
@@ -90,7 +121,7 @@ async function goldCandles(interval = '1h') {
     const hourly = await goldCandles('1h');
     const grouped = resampleGoldRows(hourly, intervalName);
     if (grouped.length < 20) throw new Error('Insufficient hourly XAUUSD candles for ' + intervalName + ' aggregation');
-    return grouped;
+    return dedupeGoldRows(grouped, intervalName);
   }
   const range = intervalName === '1m' ? '7d' : ['5m','15m','30m'].includes(intervalName) ? '60d' : intervalName === '1d' ? '2y' : '1y';
   const key = process.env.TWELVE_DATA_API_KEY;
@@ -101,7 +132,7 @@ async function goldCandles(interval = '1h') {
       if (d.status === 'error' || !Array.isArray(d.values)) throw new Error(d.message || 'Twelve Data candle feed unavailable');
       const rows = d.values.map(x => ({ time: x.datetime, open: +x.open, high: +x.high, low: +x.low, close: +x.close }))
         .filter(x => [x.open, x.high, x.low, x.close].every(Number.isFinite) && x.low > 0 && x.high >= x.low).reverse();
-      if (rows.length >= 20) { rows.source = 'Twelve Data XAU/USD ' + intervalName; return rows; }
+      if (rows.length >= 20) { rows.source = 'Twelve Data XAU/USD ' + intervalName; return dedupeGoldRows(rows, intervalName); }
     } catch (_) { /* try public historical providers below */ }
   }
   try {
@@ -116,7 +147,7 @@ async function goldCandles(interval = '1h') {
     })).filter(x => [x.open, x.high, x.low, x.close].every(Number.isFinite) && x.low > 0 && x.high >= x.low);
     if (rows.length < 20) throw new Error('Yahoo Finance returned fewer than 20 valid XAUUSD candles');
     rows.source = 'Yahoo Finance XAUUSD=X ' + intervalName;
-    return rows;
+    return dedupeGoldRows(rows, intervalName);
   } catch (yahooError) {
     const d = await fetchJson('https://xaus.com/api/v1/chart?symbol=xau&range=' + range + '&interval=' + intervalName, 4500);
     const points = Array.isArray(d.points) ? d.points : Array.isArray(d.data && d.data.points) ? d.data.points : Array.isArray(d.candles) ? d.candles : [];
@@ -130,7 +161,7 @@ async function goldCandles(interval = '1h') {
     rows.source = 'XAUS chart API XAU ' + intervalName;
     rows.dataState = d.data_state || null;
     rows.updatedAt = d.updated_at || null;
-    return rows;
+    return dedupeGoldRows(rows, intervalName);
   }
 }
 function analyzeGold(rows, timeframe = '1h') {
