@@ -300,12 +300,26 @@
 
     try {
       const api = terminal();
-      const bars = await api.getBars(selection.symbol, selection.timeframe, true);
+      let loadedTimeframe = selection.timeframe;
+      let bars;
+      try {
+        bars = await api.getBars(selection.symbol, loadedTimeframe, true);
+        if (!Array.isArray(bars) || bars.length < 30) throw new Error('عدد الشموع غير كافٍ لرسم الشارت والتحليل.');
+      } catch (primaryError) {
+        // Gold's provider exposes reliable native 15m candles even when the current
+        // terminal interval is temporarily unavailable. Retry that interval only.
+        if (selection.symbol !== 'xau' || loadedTimeframe === '15m') throw primaryError;
+        loadedTimeframe = '15m';
+        setStatus('الفريم المحدد غير متاح للذهب الآن؛ إعادة المحاولة على 15m…');
+        bars = await api.getBars(selection.symbol, loadedTimeframe, true);
+        if (!Array.isArray(bars) || bars.length < 30) throw new Error('بيانات الذهب لا تحتوي عدداً كافياً من الشموع المغلقة.');
+      }
       if (!state.open || requestId !== state.requestId) return;
-      if (!Array.isArray(bars) || bars.length < 30) throw new Error('عدد الشموع غير كافٍ لرسم الشارت والتحليل.');
       state.bars = bars.filter(x => [x.t, x.o, x.h, x.l, x.c].every(Number.isFinite) && x.c > 0 && x.h >= x.l);
-      if (!state.bars.length) throw new Error('لم تصل شموع OHLC صالحة من مصدر السوق.');
+      if (state.bars.length < 30) throw new Error('لم تصل شموع OHLC صالحة كافية من مصدر السوق.');
       state.activeKey = selection.key;
+      state.timeframe = loadedTimeframe;
+      $('#satiTvFrame').textContent = loadedTimeframe;
 
       state.candles.setData(state.bars.map(bar => ({
         time: bar.t, open: bar.o, high: bar.h, low: bar.l, close: bar.c
@@ -328,7 +342,8 @@
       const actions = state.strategyResults.filter(x => x.valid && ['BUY', 'SELL'].includes(x.signal));
       setStatus(
         'تم تحليل ' + state.bars.length + ' شمعة مغلقة · ' + state.strategyResults.length +
-        ' استراتيجيات مستقلة · ' + actions.length + ' إشارات قابلة للعرض',
+        ' استراتيجيات مستقلة · ' + actions.length + ' إشارات قابلة للعرض' +
+        (loadedTimeframe !== selection.timeframe ? ' · فريم الذهب البديل 15m' : ''),
         'good'
       );
     } catch (error) {
