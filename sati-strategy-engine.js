@@ -47,6 +47,7 @@
     if(risk<a*.55||risk>a*4.5)return null;
     const sign=dir==='BUY'?1:-1;
     const targets=[1.5,2.5,3.5].map(r=>entry+sign*risk*r);
+    if(Number.isFinite(extra.patternTarget)&&(dir==='BUY'?extra.patternTarget>targets[1]:extra.patternTarget<targets[1]))targets[2]=extra.patternTarget;
     const score=Math.max(55,Math.min(92,Math.round(58+Math.min(24,reasons.length*5)+(Number.isFinite(c.volRatio)&&c.volRatio>1.2?5:0))));
     return {direction:dir,entry,stop,tp1:targets[0],tp2:targets[1],tp3:targets[2],risk,rr:[1.5,2.5,3.5],score,reasons,entryRule:'إغلاق آخر شمعة مكتملة؛ السعر مرجعي وليس أمراً منفذاً',invalidation:dir==='BUY'?'إغلاق شمعة تحت وقف الخسارة':'إغلاق شمعة فوق وقف الخسارة',...extra};
   }
