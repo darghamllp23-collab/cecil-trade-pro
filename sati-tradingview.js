@@ -1,0 +1,399 @@
+/* Cecil Trade Pro — Sati signals on TradingView Lightweight Charts
+ * TradingView Lightweight Charts 5.3.0 (Apache-2.0); attribution is shown in the panel.
+ * Uses the platform's existing OHLC providers and Sati strategy engine. No data-source changes.
+ */
+(function () {
+  'use strict';
+
+  const $ = (selector, root) => (root || document).querySelector(selector);
+  const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+  const fmt = value => Number.isFinite(Number(value))
+    ? Number(value).toLocaleString('en-US', { maximumFractionDigits: 6 })
+    : '—';
+
+  const state = {
+    open: false, chart: null, candles: null, markers: null,
+    activeKey: '', pendingKey: '', symbol: '', timeframe: '',
+    bars: [], strategyResults: [], priceLines: [],
+    showSignals: true, showLevels: true,
+    statusPoll: null, dataPoll: null, requestId: 0,
+    libraryPromise: null, resizeObserver: null
+  };
+
+  function terminal() { return window.__SATI_TERMINAL__ || null; }
+
+  function currentSelection() {
+    const api = terminal();
+    if (!api || typeof api.currentSym !== 'function' || typeof api.currentTf !== 'function') {
+      throw new Error('واجهة بيانات الساطي غير جاهزة. أغلق النافذة وافتحها مجدداً.');
+    }
+    const symbol = String(api.currentSym() || 'xau').toLowerCase();
+    const timeframe = String(api.currentTf() || (symbol === 'xau' ? '1h' : '15m'));
+    return { symbol, timeframe, key: symbol + '|' + timeframe };
+  }
+
+  function setStatus(message, kind) {
+    const el = $('#satiTvStatus');
+    if (!el) return;
+    el.textContent = message;
+    el.dataset.state = kind || 'neutral';
+  }
+
+  function injectStyles() {
+    if ($('#satiTvStyles')) return;
+    const style = document.createElement('style');
+    style.id = 'satiTvStyles';
+    style.textContent = [
+      '.sati-tv-layer{position:absolute;inset:0;z-index:80;display:none;flex-direction:column;min-height:0;background:#08111a;color:#e6eef5;font-family:inherit}',
+      'body.light .sati-tv-layer{background:#fff;color:#17212b}',
+      '.sati-tv-layer.on{display:flex}',
+      '.sati-tv-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:9px 12px;border-bottom:1px solid #263b49;background:#101d28;min-height:48px}',
+      'body.light .sati-tv-head{background:#f4f7fa;border-color:#d7e0e8}',
+      '.sati-tv-brand{font-size:13px;font-weight:800;white-space:nowrap}',
+      '.sati-tv-brand em{font-style:normal;color:#e8b64c}',
+      '.sati-tv-meta{font-size:11px;color:#91a8b8}',
+      '.sati-tv-grow{flex:1}',
+      '.sati-tv-action{border:1px solid #365363;background:#152936;color:#dcedf5;padding:6px 9px;border-radius:8px;font-size:11px;cursor:pointer}',
+      '.sati-tv-action[aria-pressed="false"]{opacity:.55}',
+      'body.light .sati-tv-action{background:#fff;color:#283845;border-color:#c8d4de}',
+      '#satiTvChart{flex:1;min-height:180px;width:100%;position:relative}',
+      '#satiTvChart canvas{touch-action:pan-y}',
+      '.sati-tv-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 11px;border-top:1px solid #243744;font-size:10px;color:#91a8b8}',
+      '#satiTvStatus[data-state="good"]{color:#72d9a7}',
+      '#satiTvStatus[data-state="bad"]{color:#ff9aa2}',
+      '.sati-tv-results{display:flex;gap:7px;overflow-x:auto;padding:8px 10px;border-top:1px solid #243744;max-height:120px;scrollbar-width:thin}',
+      '.sati-tv-result{flex:0 0 180px;min-width:0;border:1px solid #2a414f;border-radius:9px;padding:7px 9px;background:#101e29;font-size:11px}',
+      'body.light .sati-tv-result{background:#f7f9fb;border-color:#d9e2e8}',
+      '.sati-tv-result b{display:block;font-size:12px;margin-bottom:4px}',
+      '.sati-tv-result p{margin:3px 0;color:#9eb2bf;line-height:1.45;white-space:normal}',
+      '.sati-tv-buy{color:#62d7a2}.sati-tv-sell{color:#ff8d98}.sati-tv-wait{color:#e5c27d}',
+      '.sati-tv-attribution{color:#8da5b4}',
+      '.sati-tv-attribution a{color:#8fcce0;text-decoration:underline}',
+      '@media(max-width:650px){.sati-tv-head{gap:6px;padding:7px}.sati-tv-brand{font-size:11px}.sati-tv-meta{font-size:10px}.sati-tv-action{padding:6px 7px;font-size:10px}#satiTvChart{min-height:230px}.sati-tv-result{flex-basis:155px}.sati-tv-foot{font-size:9px}}'
+    ].join('');
+    document.head.appendChild(style);
+  }
+
+  function buildPanel() {
+    const host = $('#host');
+    const button = $('#btnTV');
+    if (!host || !button || $('#satiTvLayer')) return !!$('#satiTvLayer');
+
+    injectStyles();
+    const layer = document.createElement('section');
+    layer.id = 'satiTvLayer';
+    layer.className = 'sati-tv-layer';
+    layer.setAttribute('aria-label', 'TradingView Lightweight Charts مع إشارات الساطي');
+    layer.innerHTML = [
+      '<header class="sati-tv-head">',
+      '<span class="sati-tv-brand"><em>TradingView</em> Lightweight · إشارات الساطي</span>',
+      '<span id="satiTvPair" class="sati-tv-meta">—</span>',
+      '<span id="satiTvFrame" class="sati-tv-meta">—</span>',
+      '<span class="sati-tv-grow"></span>',
+      '<button id="satiTvSignals" class="sati-tv-action" type="button" aria-pressed="true">إشارات الساطي: ظاهرة</button>',
+      '<button id="satiTvLevels" class="sati-tv-action" type="button" aria-pressed="true">السيولة: ظاهرة</button>',
+      '<button id="satiTvRefresh" class="sati-tv-action" type="button">↻ تحديث</button>',
+      '</header>',
+      '<div id="satiTvChart" role="img" aria-label="شارت شموع تفاعلي مع إشارات شراء وبيع"></div>',
+      '<div id="satiTvResults" class="sati-tv-results"></div>',
+      '<footer class="sati-tv-foot">',
+      '<span id="satiTvStatus" data-state="neutral">تحميل محرك الشارت…</span>',
+      '<span class="sati-tv-attribution">TradingView Lightweight Charts™ Copyright © 2025 TradingView, Inc. · <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView</a></span>',
+      '</footer>'
+    ].join('');
+    host.appendChild(layer);
+
+    $('#satiTvSignals').addEventListener('click', event => {
+      state.showSignals = !state.showSignals;
+      event.currentTarget.setAttribute('aria-pressed', String(state.showSignals));
+      event.currentTarget.textContent = 'إشارات الساطي: ' + (state.showSignals ? 'ظاهرة' : 'مخفية');
+      renderOverlays();
+    });
+    $('#satiTvLevels').addEventListener('click', event => {
+      state.showLevels = !state.showLevels;
+      event.currentTarget.setAttribute('aria-pressed', String(state.showLevels));
+      event.currentTarget.textContent = 'السيولة: ' + (state.showLevels ? 'ظاهرة' : 'مخفية');
+      renderOverlays();
+    });
+    $('#satiTvRefresh').addEventListener('click', () => refreshData(true));
+    return true;
+  }
+
+  function loadLibrary() {
+    if (window.LightweightCharts) return Promise.resolve(window.LightweightCharts);
+    if (state.libraryPromise) return state.libraryPromise;
+    state.libraryPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js';
+      script.async = true;
+      script.onload = () => window.LightweightCharts
+        ? resolve(window.LightweightCharts)
+        : reject(new Error('تم تحميل مكتبة الشارت دون واجهتها البرمجية.'));
+      script.onerror = () => reject(new Error('تعذر تحميل مكتبة الشارت. تحقق من اتصال الإنترنت.'));
+      document.head.appendChild(script);
+    });
+    return state.libraryPromise;
+  }
+
+  function createChart() {
+    if (state.chart) return;
+    const L = window.LightweightCharts;
+    const container = $('#satiTvChart');
+    if (!L || !container) throw new Error('محرك TradingView Lightweight غير متاح.');
+    const light = document.body.classList.contains('light');
+    state.chart = L.createChart(container, {
+      autoSize: true,
+      layout: {
+        background: { type: L.ColorType ? L.ColorType.Solid : 'solid', color: light ? '#ffffff' : '#08111a' },
+        textColor: light ? '#263746' : '#b6c7d3',
+        attributionLogo: true,
+        fontFamily: 'Arial, sans-serif',
+        fontSize: 11
+      },
+      grid: {
+        vertLines: { color: light ? '#edf1f4' : '#142531' },
+        horzLines: { color: light ? '#edf1f4' : '#142531' }
+      },
+      rightPriceScale: { borderColor: light ? '#d7e0e8' : '#304653', scaleMargins: { top: 0.10, bottom: 0.12 } },
+      timeScale: { borderColor: light ? '#d7e0e8' : '#304653', timeVisible: true, secondsVisible: false, rightOffset: 5 },
+      crosshair: { mode: L.CrosshairMode ? L.CrosshairMode.Normal : 0 },
+      handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
+      handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: true }
+    });
+    state.candles = state.chart.addSeries(L.CandlestickSeries, {
+      upColor: '#20b783', downColor: '#ed5e68',
+      borderUpColor: '#20b783', borderDownColor: '#ed5e68',
+      wickUpColor: '#20b783', wickDownColor: '#ed5e68',
+      priceLineVisible: true, lastValueVisible: true
+    });
+    if (typeof L.createSeriesMarkers === 'function') {
+      state.markers = L.createSeriesMarkers(state.candles, []);
+    }
+    if (window.ResizeObserver) {
+      state.resizeObserver = new ResizeObserver(() => {
+        if (state.chart && state.open && !state.chart.__satiFitted) state.chart.timeScale().fitContent();
+      });
+      state.resizeObserver.observe(container);
+    }
+  }
+
+  function calcSwingLevels(bars) {
+    const highs = [], lows = [];
+    const start = Math.max(3, bars.length - 150);
+    for (let i = start; i < bars.length - 3; i++) {
+      let isHigh = true, isLow = true;
+      for (let j = 1; j <= 3; j++) {
+        if (bars[i].h <= bars[i - j].h || bars[i].h < bars[i + j].h) isHigh = false;
+        if (bars[i].l >= bars[i - j].l || bars[i].l > bars[i + j].l) isLow = false;
+      }
+      if (isHigh) highs.push({ time: bars[i].t, price: bars[i].h });
+      if (isLow) lows.push({ time: bars[i].t, price: bars[i].l });
+    }
+    return { high: highs.length ? highs[highs.length - 1] : null, low: lows.length ? lows[lows.length - 1] : null };
+  }
+
+  function removePriceLines() {
+    if (!state.candles) return;
+    state.priceLines.forEach(line => {
+      try { state.candles.removePriceLine(line); } catch (_) {}
+    });
+    state.priceLines = [];
+  }
+
+  function renderOverlays() {
+    if (!state.candles || !state.bars.length) return;
+    const L = window.LightweightCharts;
+    const last = state.bars[state.bars.length - 1];
+    const markers = [];
+
+    if (state.showSignals) {
+      state.strategyResults.forEach(result => {
+        if (!result || !result.valid || !['BUY', 'SELL'].includes(result.signal)) return;
+        const def = (window.__SATI_STRATEGY_ENGINE__?.definitions || []).find(x => x.id === result.id);
+        const isBuy = result.signal === 'BUY';
+        markers.push({
+          time: last.t,
+          position: isBuy ? 'belowBar' : 'aboveBar',
+          color: isBuy ? '#1fca8d' : '#ff6574',
+          shape: isBuy ? 'arrowUp' : 'arrowDown',
+          text: (isBuy ? 'شراء · ' : 'بيع · ') + (def ? def.name : result.id)
+        });
+      });
+    }
+    if (state.markers) state.markers.setMarkers(markers);
+
+    removePriceLines();
+    if (!state.showLevels) return;
+
+    const swings = calcSwingLevels(state.bars);
+    const lineStyle = L.LineStyle ? L.LineStyle.Dashed : 2;
+    if (swings.high) state.priceLines.push(state.candles.createPriceLine({
+      price: swings.high.price, color: '#d99b51', lineWidth: 1, lineStyle,
+      axisLabelVisible: true, title: 'قمة / سيولة'
+    }));
+    if (swings.low) state.priceLines.push(state.candles.createPriceLine({
+      price: swings.low.price, color: '#56a9cf', lineWidth: 1, lineStyle,
+      axisLabelVisible: true, title: 'قاع / سيولة'
+    }));
+
+    const best = state.strategyResults.find(x => x && x.valid && ['BUY', 'SELL'].includes(x.signal));
+    if (best) {
+      state.priceLines.push(state.candles.createPriceLine({
+        price: best.entry, color: '#e6c15e', lineWidth: 2,
+        axisLabelVisible: true, title: 'دخول ' + best.signal
+      }));
+      state.priceLines.push(state.candles.createPriceLine({
+        price: best.stop, color: '#ed6571', lineWidth: 1, lineStyle,
+        axisLabelVisible: true, title: 'وقف الخسارة'
+      }));
+      state.priceLines.push(state.candles.createPriceLine({
+        price: best.target, color: '#25bd88', lineWidth: 1, lineStyle,
+        axisLabelVisible: true, title: 'الهدف'
+      }));
+    }
+  }
+
+  function renderCards() {
+    const host = $('#satiTvResults');
+    if (!host) return;
+    const defs = window.__SATI_STRATEGY_ENGINE__?.definitions || [];
+    host.innerHTML = state.strategyResults.map(result => {
+      const def = defs.find(x => x.id === result.id);
+      const name = def ? def.name : result.id;
+      const signalClass = result.signal === 'BUY' ? 'sati-tv-buy'
+        : result.signal === 'SELL' ? 'sati-tv-sell' : 'sati-tv-wait';
+      const signalLabel = result.signal === 'BUY' ? 'شراء'
+        : result.signal === 'SELL' ? 'بيع' : 'انتظار';
+      const levels = result.signal === 'WAIT' ? 'لا توجد صفقة مؤكدة'
+        : 'دخول ' + fmt(result.entry) + ' · وقف ' + fmt(result.stop) + ' · هدف ' + fmt(result.target);
+      const reasons = (result.reasons || []).slice(0, 2).map(esc).join(' · ');
+      return '<article class="sati-tv-result"><b>' + esc(name) + ' <span class="' + signalClass + '">' + signalLabel + '</span></b><p>' + esc(levels) + '</p><p>' + reasons + '</p></article>';
+    }).join('') || '<article class="sati-tv-result">لا توجد نتائج تحليل بعد.</article>';
+  }
+
+  async function refreshData(forceFit) {
+    if (!state.open) return;
+    let selection;
+    try { selection = currentSelection(); }
+    catch (error) { setStatus(error.message, 'bad'); return; }
+    if (state.pendingKey === selection.key) return;
+
+    const requestId = ++state.requestId;
+    state.pendingKey = selection.key;
+    const changed = selection.key !== state.activeKey;
+    state.symbol = selection.symbol;
+    state.timeframe = selection.timeframe;
+    $('#satiTvPair').textContent = (terminal()?.NAMES?.[selection.symbol] || selection.symbol.toUpperCase()) + ' · ' + selection.symbol.toUpperCase();
+    $('#satiTvFrame').textContent = selection.timeframe;
+    setStatus('تحميل شموع ' + selection.symbol.toUpperCase() + ' · ' + selection.timeframe + '…');
+
+    try {
+      const api = terminal();
+      const bars = await api.getBars(selection.symbol, selection.timeframe, true);
+      if (!state.open || requestId !== state.requestId) return;
+      if (!Array.isArray(bars) || bars.length < 30) throw new Error('عدد الشموع غير كافٍ لرسم الشارت والتحليل.');
+      state.bars = bars.filter(x => [x.t, x.o, x.h, x.l, x.c].every(Number.isFinite) && x.c > 0 && x.h >= x.l);
+      if (!state.bars.length) throw new Error('لم تصل شموع OHLC صالحة من مصدر السوق.');
+      state.activeKey = selection.key;
+
+      state.candles.setData(state.bars.map(bar => ({
+        time: bar.t, open: bar.o, high: bar.h, low: bar.l, close: bar.c
+      })));
+
+      const engine = window.__SATI_STRATEGY_ENGINE__;
+      state.strategyResults = engine && typeof engine.analyze === 'function'
+        ? engine.definitions.map(def => {
+            try { return engine.analyze(def.id, state.bars); }
+            catch (error) { return { id: def.id, signal: 'WAIT', valid: false, reasons: [error.message] }; }
+          })
+        : [];
+      renderOverlays();
+      renderCards();
+
+      if (changed || forceFit || !state.chart.__satiFitted) {
+        state.chart.timeScale().fitContent();
+        state.chart.__satiFitted = true;
+      }
+      const actions = state.strategyResults.filter(x => x.valid && ['BUY', 'SELL'].includes(x.signal));
+      setStatus(
+        'تم تحليل ' + state.bars.length + ' شمعة مغلقة · ' + state.strategyResults.length +
+        ' استراتيجيات مستقلة · ' + actions.length + ' إشارات قابلة للعرض',
+        'good'
+      );
+    } catch (error) {
+      if (!state.open || requestId !== state.requestId) return;
+      setStatus(error.message || 'تعذر تحديث الشارت.', 'bad');
+    } finally {
+      if (state.pendingKey === selection.key) state.pendingKey = '';
+    }
+  }
+
+  async function start() {
+    if (!buildPanel()) return;
+    state.open = true;
+    const oldWidget = $('.tv-layer');
+    if (oldWidget) oldWidget.classList.remove('on');
+    $('#satiTvLayer').classList.add('on');
+    $('#btnTV')?.classList.add('on');
+
+    try {
+      setStatus('تحميل مكتبة TradingView Lightweight Charts…');
+      await loadLibrary();
+      if (!state.open) return;
+      createChart();
+      await refreshData(true);
+      clearInterval(state.statusPoll);
+      clearInterval(state.dataPoll);
+      state.statusPoll = setInterval(() => {
+        if (!state.open) return;
+        try {
+          const selection = currentSelection();
+          if (selection.key !== state.activeKey) refreshData(true);
+        } catch (_) {}
+      }, 1200);
+      state.dataPoll = setInterval(() => refreshData(false), 30000);
+      if (state.chart) state.chart.timeScale().fitContent();
+    } catch (error) {
+      setStatus(error.message || 'تعذر تهيئة محرك الشارت.', 'bad');
+    }
+  }
+
+  function stop() {
+    state.open = false;
+    state.requestId++;
+    clearInterval(state.statusPoll);
+    clearInterval(state.dataPoll);
+    state.pendingKey = '';
+    $('#satiTvLayer')?.classList.remove('on');
+    $('#btnTV')?.classList.remove('on');
+  }
+
+  function boot() {
+    const button = $('#btnTV');
+    if (!button || button.__satiTvBound) return;
+    button.__satiTvBound = true;
+    button.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (state.open) stop();
+      else start();
+    }, true);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+  else boot();
+
+  window.__CECIL_SATI_TRADINGVIEW__ = {
+    open: start, close: stop, refresh: () => refreshData(true),
+    get state() {
+      return {
+        open: state.open, symbol: state.symbol, timeframe: state.timeframe,
+        candles: state.bars.length,
+        signals: state.strategyResults.filter(x => x.valid && ['BUY', 'SELL'].includes(x.signal)).length
+      };
+    }
+  };
+})();
