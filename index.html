@@ -5775,9 +5775,10 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
           loadTF(tf, keepView);
         })
         .catch(err => {
-          if (sym === 'xau' && tf === '1m') {
-            toast('بيانات الدقيقة متأخرة؛ تم التحويل إلى فاصل 5 دقائق حتى تتوفر شموع دقيقة حديثة.');
-            loadTF('5m', false);
+          if (sym === 'xau' && ['1m','5m','15m','30m'].includes(tf)) {
+            const nextTf = tf === '1m' ? '5m' : '1h';
+            toast('شموع ' + (TF_NAME[tf] || tf) + ' متأخرة؛ تم التحويل إلى ' + (TF_NAME[nextTf] || nextTf) + ' لأنه أحدث فاصل متاح حالياً.');
+            loadTF(nextTf, false);
             return;
           }
           toast('تعذّر تحميل فريم ' + (TF_NAME[tf] || tf) + ': ' + err.message);
@@ -13580,9 +13581,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
           loadTF(tf, keepView);
         })
         .catch(err => {
-          if (sym === 'xau' && tf === '1m') {
-            toast('بيانات الدقيقة متأخرة؛ تم التحويل إلى فاصل 5 دقائق حتى تتوفر شموع دقيقة حديثة.');
-            loadTF('5m', false);
+          if (sym === 'xau' && ['1m','5m','15m','30m'].includes(tf)) {
+            const nextTf = tf === '1m' ? '5m' : '1h';
+            toast('شموع ' + (TF_NAME[tf] || tf) + ' متأخرة؛ تم التحويل إلى ' + (TF_NAME[nextTf] || nextTf) + ' لأنه أحدث فاصل متاح حالياً.');
+            loadTF(nextTf, false);
             return;
           }
           toast('تعذّر تحميل فريم ' + (TF_NAME[tf] || tf) + ': ' + err.message);
@@ -21388,9 +21390,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
           loadTF(tf, keepView);
         })
         .catch(err => {
-          if (sym === 'xau' && tf === '1m') {
-            toast('بيانات الدقيقة متأخرة؛ تم التحويل إلى فاصل 5 دقائق حتى تتوفر شموع دقيقة حديثة.');
-            loadTF('5m', false);
+          if (sym === 'xau' && ['1m','5m','15m','30m'].includes(tf)) {
+            const nextTf = tf === '1m' ? '5m' : '1h';
+            toast('شموع ' + (TF_NAME[tf] || tf) + ' متأخرة؛ تم التحويل إلى ' + (TF_NAME[nextTf] || nextTf) + ' لأنه أحدث فاصل متاح حالياً.');
+            loadTF(nextTf, false);
             return;
           }
           toast('تعذّر تحميل فريم ' + (TF_NAME[tf] || tf) + ': ' + err.message);
@@ -29193,9 +29196,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
           loadTF(tf, keepView);
         })
         .catch(err => {
-          if (sym === 'xau' && tf === '1m') {
-            toast('بيانات الدقيقة متأخرة؛ تم التحويل إلى فاصل 5 دقائق حتى تتوفر شموع دقيقة حديثة.');
-            loadTF('5m', false);
+          if (sym === 'xau' && ['1m','5m','15m','30m'].includes(tf)) {
+            const nextTf = tf === '1m' ? '5m' : '1h';
+            toast('شموع ' + (TF_NAME[tf] || tf) + ' متأخرة؛ تم التحويل إلى ' + (TF_NAME[nextTf] || nextTf) + ' لأنه أحدث فاصل متاح حالياً.');
+            loadTF(nextTf, false);
             return;
           }
           toast('تعذّر تحميل فريم ' + (TF_NAME[tf] || tf) + ': ' + err.message);
