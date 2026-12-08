@@ -4978,7 +4978,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
     offset: { xau: 0, btc: 0 },
     ws: null, wsOk: false, lastTick: 0, poll: null, retry: null, ping: null,
     price: null, lastBar: null, _raf: 0, _lastBeep: 0,
-    lastGoldQuoteTimestamp: null, _lastGoldStreamTimestamp: null, _lastGoldStreamPrice: null,
+    lastGoldQuoteTimestamp: null, lastGoldStreamAt: 0, _lastGoldStreamTimestamp: null, _lastGoldStreamPrice: null,
     good: {}, srcName: {}, stale: {}, _staleT: null,
 
     async _binance(cfg, tf, limit) {
@@ -5157,6 +5157,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       this.stopStream();
       const sym = this.sym = SYM;
       this.tf = TF;
+      if (sym === 'xau') this.lastGoldStreamAt = 0;
       const cfg = SYMBOLS[sym].live;
       let url, onOpen = null, onMsg;
 
@@ -5167,7 +5168,9 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
         onMsg = ev => {
           try {
             const m = JSON.parse(ev.data);
-            if (m && m.p && m.T) {
+            if (m && Number.isFinite(Number(m.p)) && Number(m.p) > 0 && m.T) {
+              // Trust the socket only while real XAU trade messages are arriving.
+              this.lastGoldStreamAt = Date.now();
               this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q, m.m === true);
             }
           } catch (e) {}
@@ -5216,7 +5219,10 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
         ws.onclose = () => {
           if (this.ws !== ws) return;
           this.wsOk = false;
-          if (sym === 'xau') this.srcName.xau = 'Gold API spot quote fallback';
+          if (sym === 'xau') {
+            this.lastGoldStreamAt = 0;
+            this.srcName.xau = 'Gold API spot quote fallback';
+          }
           if (this.ping) { clearInterval(this.ping); this.ping = null; }
           renderLiveBadge();
           this.retry = setTimeout(() => { if (SYM === sym) this.startStream(); }, 1500);
@@ -5227,9 +5233,11 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       // Binance Futures WebSocket trades whenever that connection is healthy.
       this.poll = setInterval(async () => {
         if (document.hidden) return;
-        // XAU ticks arrive from the persistent WebSocket; REST is disconnect fallback only.
-        if (sym === 'xau' && this.wsOk) return;
-        if (Date.now() - this.lastTick < (sym === 'xau' ? 5000 : 700) || this._pb) return;
+        // A connected socket is not necessarily delivering trades. Trust it only
+        // while a real XAU trade tick was received recently; otherwise use spot fallback.
+        if (sym === 'xau' && this.wsOk && this.lastGoldStreamAt &&
+            Date.now() - this.lastGoldStreamAt < 3500) return;
+        if (Date.now() - this.lastTick < (sym === 'xau' ? 2500 : 700) || this._pb) return;
         this._pb = true;
         try {
           const p = await this.fetchPrice(sym);
@@ -5246,7 +5254,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
           }
         } catch (e) {}
         finally { this._pb = false; }
-      }, sym === 'xau' ? 5000 : 350);
+      }, sym === 'xau' ? 2500 : 350);
     },
 
     stopStream() {
