@@ -263,13 +263,25 @@ async function goldQuote(interval = '1h') {
             const analysisLast = candidateRows[candidateRows.length - 1];
             const analysisTime = analysisLast ? Math.floor(Date.parse(analysisLast.time) / 1000) : NaN;
             const analysisSeconds = analysisInterval === '5m' ? 300 : 3600;
-            if (!analysisLast || !Number.isFinite(analysisTime) || nowSeconds - analysisTime > analysisSeconds * 2) continue;
-            analysisLast.high = Math.max(analysisLast.high, price);
-            analysisLast.low = Math.min(analysisLast.low, price);
-            analysisLast.close = price;
+            const analysisBucket = Number.isFinite(analysisTime) ? Math.floor(analysisTime / analysisSeconds) * analysisSeconds : NaN;
+            const currentAnalysisBucket = Math.floor(nowSeconds / analysisSeconds) * analysisSeconds;
+            if (!analysisLast || !Number.isFinite(analysisTime) || !Number.isFinite(analysisBucket) ||
+                currentAnalysisBucket < analysisBucket || currentAnalysisBucket - analysisBucket > analysisSeconds * 2) continue;
+            if (currentAnalysisBucket === analysisBucket) {
+              analysisLast.high = Math.max(analysisLast.high, price);
+              analysisLast.low = Math.min(analysisLast.low, price);
+              analysisLast.close = price;
+            } else {
+              candidateRows.push({
+                time: new Date(currentAnalysisBucket * 1000).toISOString(),
+                open: analysisLast.close,
+                high: Math.max(analysisLast.close, price),
+                low: Math.min(analysisLast.close, price),
+                close: price
+              });
+            }
             analysisRows = candidateRows;
-            const analysisBucket = Math.floor(analysisTime / analysisSeconds) * analysisSeconds;
-            analysisAlignment = { status: 'current_bar_updated', offset: 0, reference: 'live XAUUSD quote merged into ' + analysisInterval, lastBarAgeSeconds: nowSeconds - analysisBucket };
+            analysisAlignment = { status: 'current_bar_updated', offset: 0, reference: 'live XAUUSD quote merged into ' + analysisInterval, lastBarAgeSeconds: nowSeconds - currentAnalysisBucket };
             technical = analyzeGold(analysisRows, analysisInterval);
             technical.chartTimeframe = interval;
             technical.analysisNote = 'تحليل الساطي يستخدم شموع XAUUSD الأصلية بفاصل ' + analysisInterval + ' لأن تاريخ فاصل الشارت غير كافٍ؛ لم يتم استبدال الذهب بأصل آخر.';
@@ -302,13 +314,25 @@ async function goldQuote(interval = '1h') {
             const analysisLast = candidateRows[candidateRows.length - 1];
             const analysisTime = analysisLast ? Math.floor(Date.parse(analysisLast.time) / 1000) : NaN;
             const analysisSeconds = analysisInterval === '5m' ? 300 : 3600;
-            if (!analysisLast || !Number.isFinite(analysisTime) || nowSeconds - analysisTime > analysisSeconds * 2) continue;
-            analysisLast.high = Math.max(analysisLast.high, price);
-            analysisLast.low = Math.min(analysisLast.low, price);
-            analysisLast.close = price;
+            const analysisBucket = Number.isFinite(analysisTime) ? Math.floor(analysisTime / analysisSeconds) * analysisSeconds : NaN;
+            const currentAnalysisBucket = Math.floor(nowSeconds / analysisSeconds) * analysisSeconds;
+            if (!analysisLast || !Number.isFinite(analysisTime) || !Number.isFinite(analysisBucket) ||
+                currentAnalysisBucket < analysisBucket || currentAnalysisBucket - analysisBucket > analysisSeconds * 2) continue;
+            if (currentAnalysisBucket === analysisBucket) {
+              analysisLast.high = Math.max(analysisLast.high, price);
+              analysisLast.low = Math.min(analysisLast.low, price);
+              analysisLast.close = price;
+            } else {
+              candidateRows.push({
+                time: new Date(currentAnalysisBucket * 1000).toISOString(),
+                open: analysisLast.close,
+                high: Math.max(analysisLast.close, price),
+                low: Math.min(analysisLast.close, price),
+                close: price
+              });
+            }
             analysisRows = candidateRows;
-            const analysisBucket = Math.floor(analysisTime / analysisSeconds) * analysisSeconds;
-            analysisAlignment = { status: 'current_bar_updated', offset: 0, reference: 'live XAUUSD quote merged into ' + analysisInterval, lastBarAgeSeconds: nowSeconds - analysisBucket };
+            analysisAlignment = { status: 'current_bar_updated', offset: 0, reference: 'live XAUUSD quote merged into ' + analysisInterval, lastBarAgeSeconds: nowSeconds - currentAnalysisBucket };
             technical = analyzeGold(analysisRows, analysisInterval);
             technical.chartTimeframe = interval;
             technical.analysisNote = 'تحليل الساطي يستخدم شموع XAUUSD الأصلية بفاصل ' + analysisInterval + ' لأن مصدر فاصل الشارت متأخر؛ الشموع القديمة لا تُعرض على أنها مباشرة.';
