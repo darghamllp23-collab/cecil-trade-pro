@@ -143,10 +143,30 @@
     const x=cycle(lowPivots,'low')||cycle(highPivots,'high');return x?plan(c,x.dir,x.stop,x.why,{cycleWindow:true}):null;
   }
   function momentum(c,bars){
-    const {i,b,a,prior,hi,lo,volRatio,e20,e50}=c;if(i<25)return null;
-    const impulse=bars.slice(i-5,i).find(x=>Math.abs(x.c-x.o)>=a*.85);
-    if(impulse&&impulse.c>impulse.o&&impulse.c>hi&&b.l<=impulse.c+a*.25&&b.c>impulse.c&&isBull(b)&&e20>e50&&(!Number.isFinite(volRatio)||volRatio>=1))return plan(c,'BUY',Math.min(b.l,impulse.l)-a*.15,['اندفاع صاعد بجسم لا يقل عن 0.85 ATR','الاندفاع تجاوز سقف النطاق السابق','إعادة اختبار ناجحة مع بقاء السعر فوق مستوى الاندفاع والاتجاه صاعد']);
-    if(impulse&&impulse.c<impulse.o&&impulse.c<lo&&b.h>=impulse.c-a*.25&&b.c<impulse.c&&isBear(b)&&e20<e50&&(!Number.isFinite(volRatio)||volRatio>=1))return plan(c,'SELL',Math.max(b.h,impulse.h)+a*.15,['اندفاع هابط بجسم لا يقل عن 0.85 ATR','الاندفاع كسر قاع النطاق السابق','إعادة اختبار فاشلة مع بقاء السعر تحت مستوى الاندفاع والاتجاه هابط']);
+    const {i,b,a,volRatio,e20,e50}=c;
+    if(i<45||!Number.isFinite(a)||a<=0)return null;
+    // Search recent completed impulse candles. The breakout range must be
+    // calculated BEFORE the impulse candle; including the impulse in hi/lo
+    // makes a close-above-high (or close-below-low) test impossible.
+    for(let k=i-1;k>=Math.max(20,i-8);k--){
+      const impulse=bars[k],impulseBody=body(impulse);
+      if(impulseBody<a*.85)continue;
+      const base=bars.slice(k-20,k);
+      const retestBars=bars.slice(k+1,i+1);
+      if(base.length!==20||retestBars.length<1||retestBars.length>8)continue;
+      const baseHigh=Math.max(...base.map(x=>x.h));
+      const baseLow=Math.min(...base.map(x=>x.l));
+      if(impulse.c>impulse.o&&impulse.c>baseHigh+a*.05&&e20>e50){
+        const retracement=(impulse.c-Math.min(...retestBars.map(x=>x.l)))/impulseBody;
+        if(retracement>=0&&retracement<=.55&&b.l<=impulse.c+a*.25&&b.c>impulse.c&&isBull(b)&&(!Number.isFinite(volRatio)||volRatio>=1))
+          return plan(c,'BUY',Math.min(b.l,impulse.l)-a*.15,['شمعة اندفاع صاعدة بجسم لا يقل عن 0.85 ATR وأغلقت فوق أعلى 20 شمعة سابقة','إعادة الاختبار لم تتجاوز 55% من جسم الاندفاع','الشمعة المكتملة الحالية لامست منطقة الاختراق ثم أغلقت فوقها صعوداً','EMA20 أعلى EMA50؛ الاتجاه يدعم استمرار الحركة']);
+      }
+      if(impulse.c<impulse.o&&impulse.c<baseLow-a*.05&&e20<e50){
+        const retracement=(Math.max(...retestBars.map(x=>x.h))-impulse.c)/impulseBody;
+        if(retracement>=0&&retracement<=.55&&b.h>=impulse.c-a*.25&&b.c<impulse.c&&isBear(b)&&(!Number.isFinite(volRatio)||volRatio>=1))
+          return plan(c,'SELL',Math.max(b.h,impulse.h)+a*.15,['شمعة اندفاع هابطة بجسم لا يقل عن 0.85 ATR وأغلقت تحت أدنى 20 شمعة سابقة','إعادة الاختبار لم تتجاوز 55% من جسم الاندفاع','الشمعة المكتملة الحالية اختبرت منطقة الكسر ثم أغلقت دونها هبوطاً','EMA20 أدنى EMA50؛ الاتجاه يدعم استمرار الحركة']);
+      }
+    }
     return null;
   }
   const RUNNERS={engulfing, pinbar, falsebreak:falseBreak, breakretest:breakoutRetest, chartpattern:chartPattern, continuation, priceaction:priceAction, trendpullback:trendPullback, timecycle:timeCycle, momentum};
