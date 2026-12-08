@@ -5037,6 +5037,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
     async _goldApiCandles(tf, limit) {
       const d = await jget('/api/market?action=gold&interval=' + encodeURIComponent(tf), 15000);
       if (!d || !d.ok || !d.data || !Array.isArray(d.data.ohlc)) throw new Error(d && d.error || 'Gold API candles unavailable');
+      if (!['aligned','current_bar_updated'].includes(d.data.alignment && d.data.alignment.status) || !d.data.candles || d.data.candles.status !== 'ok') throw new Error('XAUUSD ' + tf + ' candles are stale; refusing to draw old bars as live data.');
       const rows = d.data.ohlc.map(k => ({ t: Math.floor(Date.parse(k.time) / 1000), o: +k.open, h: +k.high, l: +k.low, c: +k.close, v: 0 }))
         .filter(k => Number.isFinite(k.t) && [k.o,k.h,k.l,k.c].every(Number.isFinite) && k.l > 0 && k.h >= k.l)
         .sort((a,b) => a.t-b.t);
@@ -5774,6 +5775,11 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
           loadTF(tf, keepView);
         })
         .catch(err => {
+          if (sym === 'xau' && tf === '1m') {
+            toast('بيانات الدقيقة متأخرة؛ تم التحويل إلى فاصل 5 دقائق حتى تتوفر شموع دقيقة حديثة.');
+            loadTF('5m', false);
+            return;
+          }
           toast('تعذّر تحميل فريم ' + (TF_NAME[tf] || tf) + ': ' + err.message);
           hideLoader();
         });
@@ -10253,10 +10259,13 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    if(!response.ok)throw new Error('تعذر تحميل بيانات الذهب الحقيقية: HTTP '+response.status);
    const envelope=await response.json(),payload=envelope?.data||envelope;
    if(envelope?.ok===false||payload?.symbol!=='XAUUSD')throw new Error(envelope?.error||payload?.candles?.error||'استجابة مزود الذهب غير صالحة.');
-   if(!['aligned','current_bar_updated'].includes(payload.alignment?.status)||payload.candles?.status!=='ok'||!payload.technical||!(Number(payload.price)>0))throw new Error('تم إيقاف تحليل الذهب: السعر المرجعي والشموع التاريخية غير متطابقة أو غير مكتملة؛ لن يصدر الساطي إشارة من بيانات غير موثوقة.');
+   const analysisAlignment=payload.analysisAlignment||payload.alignment;
+   const analysisStatus=payload.analysisStatus||payload.candles?.analysisStatus||payload.candles?.status;
+   if(!['aligned','current_bar_updated'].includes(analysisAlignment?.status)||analysisStatus!=='ok'||!payload.technical||!(Number(payload.price)>0))throw new Error('تم إيقاف تحليل الذهب: لا توجد شموع XAUUSD حديثة ومتزامنة للتحليل؛ لن يصدر الساطي إشارة من بيانات غير موثوقة.');
    const gap=Math.abs((Number(payload.technical.price)-Number(payload.price))/Number(payload.price));
    if(!Number.isFinite(gap)||gap>0.001)throw new Error('تم إيقاف تحليل الذهب بسبب اختلاف السعر التحليلي عن السعر المرجعي.');
-   let sourceRows=Array.isArray(payload.ohlc)?payload.ohlc:null,analysisTf=requestTf;
+   const nativeFresh=['aligned','current_bar_updated'].includes(payload.alignment?.status)&&payload.candles?.status==='ok';
+   let sourceRows=nativeFresh&&Array.isArray(payload.ohlc)?payload.ohlc:null,analysisTf=payload.technical.timeframe||requestTf;
    if((!sourceRows||sourceRows.length<60)&&Array.isArray(payload.analysisOhlc)&&payload.analysisOhlc.length>=60){
     sourceRows=payload.analysisOhlc;
     analysisTf=payload.technical.timeframe||payload.candles.analysisTimeframe||'5m';
@@ -12826,6 +12835,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     async _goldApiCandles(tf, limit) {
       const d = await jget('/api/market?action=gold&interval=' + encodeURIComponent(tf), 15000);
       if (!d || !d.ok || !d.data || !Array.isArray(d.data.ohlc)) throw new Error(d && d.error || 'Gold API candles unavailable');
+      if (!['aligned','current_bar_updated'].includes(d.data.alignment && d.data.alignment.status) || !d.data.candles || d.data.candles.status !== 'ok') throw new Error('XAUUSD ' + tf + ' candles are stale; refusing to draw old bars as live data.');
       const rows = d.data.ohlc.map(k => ({ t: Math.floor(Date.parse(k.time) / 1000), o: +k.open, h: +k.high, l: +k.low, c: +k.close, v: 0 }))
         .filter(k => Number.isFinite(k.t) && [k.o,k.h,k.l,k.c].every(Number.isFinite) && k.l > 0 && k.h >= k.l)
         .sort((a,b) => a.t-b.t);
@@ -13570,6 +13580,11 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
           loadTF(tf, keepView);
         })
         .catch(err => {
+          if (sym === 'xau' && tf === '1m') {
+            toast('بيانات الدقيقة متأخرة؛ تم التحويل إلى فاصل 5 دقائق حتى تتوفر شموع دقيقة حديثة.');
+            loadTF('5m', false);
+            return;
+          }
           toast('تعذّر تحميل فريم ' + (TF_NAME[tf] || tf) + ': ' + err.message);
           hideLoader();
         });
@@ -18049,10 +18064,13 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    if(!response.ok)throw new Error('تعذر تحميل بيانات الذهب الحقيقية: HTTP '+response.status);
    const envelope=await response.json(),payload=envelope?.data||envelope;
    if(envelope?.ok===false||payload?.symbol!=='XAUUSD')throw new Error(envelope?.error||payload?.candles?.error||'استجابة مزود الذهب غير صالحة.');
-   if(!['aligned','current_bar_updated'].includes(payload.alignment?.status)||payload.candles?.status!=='ok'||!payload.technical||!(Number(payload.price)>0))throw new Error('تم إيقاف تحليل الذهب: السعر المرجعي والشموع التاريخية غير متطابقة أو غير مكتملة؛ لن يصدر الساطي إشارة من بيانات غير موثوقة.');
+   const analysisAlignment=payload.analysisAlignment||payload.alignment;
+   const analysisStatus=payload.analysisStatus||payload.candles?.analysisStatus||payload.candles?.status;
+   if(!['aligned','current_bar_updated'].includes(analysisAlignment?.status)||analysisStatus!=='ok'||!payload.technical||!(Number(payload.price)>0))throw new Error('تم إيقاف تحليل الذهب: لا توجد شموع XAUUSD حديثة ومتزامنة للتحليل؛ لن يصدر الساطي إشارة من بيانات غير موثوقة.');
    const gap=Math.abs((Number(payload.technical.price)-Number(payload.price))/Number(payload.price));
    if(!Number.isFinite(gap)||gap>0.001)throw new Error('تم إيقاف تحليل الذهب بسبب اختلاف السعر التحليلي عن السعر المرجعي.');
-   let sourceRows=Array.isArray(payload.ohlc)?payload.ohlc:null,analysisTf=requestTf;
+   const nativeFresh=['aligned','current_bar_updated'].includes(payload.alignment?.status)&&payload.candles?.status==='ok';
+   let sourceRows=nativeFresh&&Array.isArray(payload.ohlc)?payload.ohlc:null,analysisTf=payload.technical.timeframe||requestTf;
    if((!sourceRows||sourceRows.length<60)&&Array.isArray(payload.analysisOhlc)&&payload.analysisOhlc.length>=60){
     sourceRows=payload.analysisOhlc;
     analysisTf=payload.technical.timeframe||payload.candles.analysisTimeframe||'5m';
@@ -20625,6 +20643,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     async _goldApiCandles(tf, limit) {
       const d = await jget('/api/market?action=gold&interval=' + encodeURIComponent(tf), 15000);
       if (!d || !d.ok || !d.data || !Array.isArray(d.data.ohlc)) throw new Error(d && d.error || 'Gold API candles unavailable');
+      if (!['aligned','current_bar_updated'].includes(d.data.alignment && d.data.alignment.status) || !d.data.candles || d.data.candles.status !== 'ok') throw new Error('XAUUSD ' + tf + ' candles are stale; refusing to draw old bars as live data.');
       const rows = d.data.ohlc.map(k => ({ t: Math.floor(Date.parse(k.time) / 1000), o: +k.open, h: +k.high, l: +k.low, c: +k.close, v: 0 }))
         .filter(k => Number.isFinite(k.t) && [k.o,k.h,k.l,k.c].every(Number.isFinite) && k.l > 0 && k.h >= k.l)
         .sort((a,b) => a.t-b.t);
@@ -21369,6 +21388,11 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
           loadTF(tf, keepView);
         })
         .catch(err => {
+          if (sym === 'xau' && tf === '1m') {
+            toast('بيانات الدقيقة متأخرة؛ تم التحويل إلى فاصل 5 دقائق حتى تتوفر شموع دقيقة حديثة.');
+            loadTF('5m', false);
+            return;
+          }
           toast('تعذّر تحميل فريم ' + (TF_NAME[tf] || tf) + ': ' + err.message);
           hideLoader();
         });
@@ -25848,10 +25872,13 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    if(!response.ok)throw new Error('تعذر تحميل بيانات الذهب الحقيقية: HTTP '+response.status);
    const envelope=await response.json(),payload=envelope?.data||envelope;
    if(envelope?.ok===false||payload?.symbol!=='XAUUSD')throw new Error(envelope?.error||payload?.candles?.error||'استجابة مزود الذهب غير صالحة.');
-   if(!['aligned','current_bar_updated'].includes(payload.alignment?.status)||payload.candles?.status!=='ok'||!payload.technical||!(Number(payload.price)>0))throw new Error('تم إيقاف تحليل الذهب: السعر المرجعي والشموع التاريخية غير متطابقة أو غير مكتملة؛ لن يصدر الساطي إشارة من بيانات غير موثوقة.');
+   const analysisAlignment=payload.analysisAlignment||payload.alignment;
+   const analysisStatus=payload.analysisStatus||payload.candles?.analysisStatus||payload.candles?.status;
+   if(!['aligned','current_bar_updated'].includes(analysisAlignment?.status)||analysisStatus!=='ok'||!payload.technical||!(Number(payload.price)>0))throw new Error('تم إيقاف تحليل الذهب: لا توجد شموع XAUUSD حديثة ومتزامنة للتحليل؛ لن يصدر الساطي إشارة من بيانات غير موثوقة.');
    const gap=Math.abs((Number(payload.technical.price)-Number(payload.price))/Number(payload.price));
    if(!Number.isFinite(gap)||gap>0.001)throw new Error('تم إيقاف تحليل الذهب بسبب اختلاف السعر التحليلي عن السعر المرجعي.');
-   let sourceRows=Array.isArray(payload.ohlc)?payload.ohlc:null,analysisTf=requestTf;
+   const nativeFresh=['aligned','current_bar_updated'].includes(payload.alignment?.status)&&payload.candles?.status==='ok';
+   let sourceRows=nativeFresh&&Array.isArray(payload.ohlc)?payload.ohlc:null,analysisTf=payload.technical.timeframe||requestTf;
    if((!sourceRows||sourceRows.length<60)&&Array.isArray(payload.analysisOhlc)&&payload.analysisOhlc.length>=60){
     sourceRows=payload.analysisOhlc;
     analysisTf=payload.technical.timeframe||payload.candles.analysisTimeframe||'5m';
@@ -28421,6 +28448,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     async _goldApiCandles(tf, limit) {
       const d = await jget('/api/market?action=gold&interval=' + encodeURIComponent(tf), 15000);
       if (!d || !d.ok || !d.data || !Array.isArray(d.data.ohlc)) throw new Error(d && d.error || 'Gold API candles unavailable');
+      if (!['aligned','current_bar_updated'].includes(d.data.alignment && d.data.alignment.status) || !d.data.candles || d.data.candles.status !== 'ok') throw new Error('XAUUSD ' + tf + ' candles are stale; refusing to draw old bars as live data.');
       const rows = d.data.ohlc.map(k => ({ t: Math.floor(Date.parse(k.time) / 1000), o: +k.open, h: +k.high, l: +k.low, c: +k.close, v: 0 }))
         .filter(k => Number.isFinite(k.t) && [k.o,k.h,k.l,k.c].every(Number.isFinite) && k.l > 0 && k.h >= k.l)
         .sort((a,b) => a.t-b.t);
@@ -29165,6 +29193,11 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
           loadTF(tf, keepView);
         })
         .catch(err => {
+          if (sym === 'xau' && tf === '1m') {
+            toast('بيانات الدقيقة متأخرة؛ تم التحويل إلى فاصل 5 دقائق حتى تتوفر شموع دقيقة حديثة.');
+            loadTF('5m', false);
+            return;
+          }
           toast('تعذّر تحميل فريم ' + (TF_NAME[tf] || tf) + ': ' + err.message);
           hideLoader();
         });
@@ -33644,10 +33677,13 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    if(!response.ok)throw new Error('تعذر تحميل بيانات الذهب الحقيقية: HTTP '+response.status);
    const envelope=await response.json(),payload=envelope?.data||envelope;
    if(envelope?.ok===false||payload?.symbol!=='XAUUSD')throw new Error(envelope?.error||payload?.candles?.error||'استجابة مزود الذهب غير صالحة.');
-   if(!['aligned','current_bar_updated'].includes(payload.alignment?.status)||payload.candles?.status!=='ok'||!payload.technical||!(Number(payload.price)>0))throw new Error('تم إيقاف تحليل الذهب: السعر المرجعي والشموع التاريخية غير متطابقة أو غير مكتملة؛ لن يصدر الساطي إشارة من بيانات غير موثوقة.');
+   const analysisAlignment=payload.analysisAlignment||payload.alignment;
+   const analysisStatus=payload.analysisStatus||payload.candles?.analysisStatus||payload.candles?.status;
+   if(!['aligned','current_bar_updated'].includes(analysisAlignment?.status)||analysisStatus!=='ok'||!payload.technical||!(Number(payload.price)>0))throw new Error('تم إيقاف تحليل الذهب: لا توجد شموع XAUUSD حديثة ومتزامنة للتحليل؛ لن يصدر الساطي إشارة من بيانات غير موثوقة.');
    const gap=Math.abs((Number(payload.technical.price)-Number(payload.price))/Number(payload.price));
    if(!Number.isFinite(gap)||gap>0.001)throw new Error('تم إيقاف تحليل الذهب بسبب اختلاف السعر التحليلي عن السعر المرجعي.');
-   let sourceRows=Array.isArray(payload.ohlc)?payload.ohlc:null,analysisTf=requestTf;
+   const nativeFresh=['aligned','current_bar_updated'].includes(payload.alignment?.status)&&payload.candles?.status==='ok';
+   let sourceRows=nativeFresh&&Array.isArray(payload.ohlc)?payload.ohlc:null,analysisTf=payload.technical.timeframe||requestTf;
    if((!sourceRows||sourceRows.length<60)&&Array.isArray(payload.analysisOhlc)&&payload.analysisOhlc.length>=60){
     sourceRows=payload.analysisOhlc;
     analysisTf=payload.technical.timeframe||payload.candles.analysisTimeframe||'5m';
