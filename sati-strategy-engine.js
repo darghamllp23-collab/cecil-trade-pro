@@ -81,8 +81,8 @@
   }
   function chartPattern(c,bars){
     const {i,b,a,highPivots,lowPivots}=c,hs=highPivots.filter(x=>x.i>i-75),ls=lowPivots.filter(x=>x.i>i-75);
-    if(hs.length>=2){const p=hs[hs.length-1],q=hs[hs.length-2],neck=bars.slice(q.i+1,p.i).reduce((m,x)=>Math.min(m,x.l),Infinity);if(p.i-q.i>=5&&Math.abs(p.price-q.price)<=a*.45&&b.c<neck-a*.05)return plan(c,'SELL',Math.max(p.price,q.price)+a*.15,['قمتان محوريتان متقاربتان ضمن هامش 0.45 ATR','تم تحديد خط العنق بين القمتين','إغلاق مكتمل أسفل خط العنق أكد نموذج القمة المزدوجة'],{level:neck,patternTarget:neck-(Math.max(p.price,q.price)-neck)});}
-    if(ls.length>=2){const p=ls[ls.length-1],q=ls[ls.length-2],neck=bars.slice(q.i+1,p.i).reduce((m,x)=>Math.max(m,x.h),-Infinity);if(p.i-q.i>=5&&Math.abs(p.price-q.price)<=a*.45&&b.c>neck+a*.05)return plan(c,'BUY',Math.min(p.price,q.price)-a*.15,['قاعان محوريان متقاربان ضمن هامش 0.45 ATR','تم تحديد خط العنق بين القاعين','إغلاق مكتمل فوق خط العنق أكد نموذج القاع المزدوج'],{level:neck,patternTarget:neck+(neck-Math.min(p.price,q.price))});}
+    if(hs.length>=2){const p=hs[hs.length-1],q=hs[hs.length-2],neck=bars.slice(q.i+1,p.i).reduce((m,x)=>Math.min(m,x.l),Infinity);if(p.i-q.i>=5&&Math.abs(p.price-q.price)<=a*.45&&b.c<neck-a*.05)return plan(c,'SELL',Math.max(p.price,q.price)+a*.15,['قمتان محوريتان متقاربتان ضمن هامش 0.45 ATR','تم تحديد خط العنق بين القمتين','إغلاق مكتمل أسفل خط العنق أكد نموذج القمة المزدوجة','الهدف النهائي بإسقاط ارتفاع النموذج أسفل خط العنق'],{level:neck,patternTarget:neck-(Math.max(p.price,q.price)-neck)});}
+    if(ls.length>=2){const p=ls[ls.length-1],q=ls[ls.length-2],neck=bars.slice(q.i+1,p.i).reduce((m,x)=>Math.max(m,x.h),-Infinity);if(p.i-q.i>=5&&Math.abs(p.price-q.price)<=a*.45&&b.c>neck+a*.05)return plan(c,'BUY',Math.min(p.price,q.price)-a*.15,['قاعان محوريان متقاربان ضمن هامش 0.45 ATR','تم تحديد خط العنق بين القاعين','إغلاق مكتمل فوق خط العنق أكد نموذج القاع المزدوج','الهدف النهائي بإسقاط ارتفاع النموذج فوق خط العنق'],{level:neck,patternTarget:neck+(neck-Math.min(p.price,q.price))});}
     return null;
   }
   function priceAction(c,bars){
