@@ -10513,7 +10513,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    const color=decision==='BUY'?'#34d399':decision==='SELL'?'#fb7185':'#fbbf24';
    host.style.borderColor=color;
    host.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>قرار الساطي الموحد</b><b style="color:'+color+';font-size:17px">'+(decision==='BUY'?'شراء ▲':decision==='SELL'?'بيع ▼':'NO TRADE · انتظار')+'</b></div>'+
-    '<div style="margin:6px 0;color:#cbd5e1;font-size:12px">درجة توافق الأدلة: '+score+'/9 · '+(mtfOk?'الفريمات متوافقة':'الفريمات غير متوافقة')+' · '+(flowFresh?'بيانات تدفق حديثة':'تدفق غير متاح/قديم')+'</div>'+
+    '<div style="margin:6px 0;color:#cbd5e1;font-size:12px">درجة توافق الأدلة: '+score+'/9 · '+(mtfOk?'الفريمات متوافقة':'الفريمات غير متوافقة')+' · '+(fresh?'بيانات تدفق حديثة':'تدفق غير متاح/قديم')+'</div>'+
     (plan?'<div class="sati-grid"><div class="sati-card"><small>الدخول المرجعي</small><b>'+fmt(plan.entry,6)+'</b></div><div class="sati-card"><small>وقف الخسارة</small><b>'+fmt(plan.stop,6)+'</b></div><div class="sati-card"><small>الهدف</small><b>'+fmt(plan.target,6)+'</b></div><div class="sati-card"><small>العائد/المخاطرة</small><b>'+fmt(plan.rr,2)+'R</b></div></div>':'')+
     '<div style="margin-top:7px">'+reasons.map(x=>'<div class="sati-kv"><span>'+esc(x)+'</span></div>').join('')+'</div>'+
     '<div class="sati-muted" style="margin-top:7px">هذه درجة توافق قواعد وليست احتمال ربح أو ضماناً للنتيجة. التداول الفعلي غير مفعل.</div>';
