@@ -4601,6 +4601,9 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
 (function () {
   'use strict';
 
+  // Obsolete duplicate app bundle: skip it and run the newer implementation below.
+  return;
+
   const TFS = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
   const TF_LABEL = { '1m': '1د', '5m': '5د', '15m': '15د', '30m': '30د', '1h': '1س', '4h': '4س', '1d': 'يومي' };
   const TF_NAME = { '1m': 'دقيقة', '5m': '5 دقائق', '15m': '15 دقيقة', '30m': '30 دقيقة', '1h': 'ساعة', '4h': '4 ساعات', '1d': 'يومي' };
@@ -6279,6 +6282,8 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
 
     // timeframe buttons
     const tfs = $('#tfs');
+    // Rebuild the timeframe bar deterministically: one button per timeframe.
+    tfs.replaceChildren();
     TFS.forEach(tf => {
       const b = document.createElement('button');
       b.className = 'tbtn';
@@ -12412,6 +12417,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 (function () {
   'use strict';
 
+  // Prevent duplicated app bundles from initializing multiple charts and timeframe buttons.
+  if (window.__CECIL_APP_CORE_INITIALIZED__) return;
+  window.__CECIL_APP_CORE_INITIALIZED__ = true;
+
   const TFS = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
   const TF_LABEL = { '1m': '1د', '5m': '5د', '15m': '15د', '30m': '30د', '1h': '1س', '4h': '4س', '1d': 'يومي' };
   const TF_NAME = { '1m': 'دقيقة', '5m': '5 دقائق', '15m': '15 دقيقة', '30m': '30 دقيقة', '1h': 'ساعة', '4h': '4 ساعات', '1d': 'يومي' };
@@ -14086,6 +14095,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
     // timeframe buttons
     const tfs = $('#tfs');
+    // Rebuild the timeframe bar deterministically: one button per timeframe.
+    tfs.replaceChildren();
     TFS.forEach(tf => {
       const b = document.createElement('button');
       b.className = 'tbtn';
@@ -20222,6 +20233,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 (function () {
   'use strict';
 
+  // Prevent duplicated app bundles from initializing multiple charts and timeframe buttons.
+  if (window.__CECIL_APP_CORE_INITIALIZED__) return;
+  window.__CECIL_APP_CORE_INITIALIZED__ = true;
+
   const TFS = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
   const TF_LABEL = { '1m': '1د', '5m': '5د', '15m': '15د', '30m': '30د', '1h': '1س', '4h': '4س', '1d': 'يومي' };
   const TF_NAME = { '1m': 'دقيقة', '5m': '5 دقائق', '15m': '15 دقيقة', '30m': '30 دقيقة', '1h': 'ساعة', '4h': '4 ساعات', '1d': 'يومي' };
@@ -21896,6 +21911,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
     // timeframe buttons
     const tfs = $('#tfs');
+    // Rebuild the timeframe bar deterministically: one button per timeframe.
+    tfs.replaceChildren();
     TFS.forEach(tf => {
       const b = document.createElement('button');
       b.className = 'tbtn';
@@ -28029,6 +28046,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 (function () {
   'use strict';
 
+  // Prevent duplicated app bundles from initializing multiple charts and timeframe buttons.
+  if (window.__CECIL_APP_CORE_INITIALIZED__) return;
+  window.__CECIL_APP_CORE_INITIALIZED__ = true;
+
   const TFS = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
   const TF_LABEL = { '1m': '1د', '5m': '5د', '15m': '15د', '30m': '30د', '1h': '1س', '4h': '4س', '1d': 'يومي' };
   const TF_NAME = { '1m': 'دقيقة', '5m': '5 دقائق', '15m': '15 دقيقة', '30m': '30 دقيقة', '1h': 'ساعة', '4h': '4 ساعات', '1d': 'يومي' };
@@ -29703,6 +29724,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
     // timeframe buttons
     const tfs = $('#tfs');
+    // Rebuild the timeframe bar deterministically: one button per timeframe.
+    tfs.replaceChildren();
     TFS.forEach(tf => {
       const b = document.createElement('button');
       b.className = 'tbtn';
