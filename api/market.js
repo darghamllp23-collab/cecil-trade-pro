@@ -215,7 +215,7 @@ async function goldQuote(interval = '1h') {
   const price = Number(quoteResult.value && quoteResult.value.price);
   if (!Number.isFinite(price) || price <= 0) throw new Error('Gold API returned an invalid XAU price');
 
-  let technical = null, candles = { status: 'unavailable' }, rows = [];
+  let technical = null, candles = { status: 'unavailable' }, rows = [], analysisRows = null;
   let alignment = { status: 'unavailable', offset: 0, reference: 'live XAUUSD quote' };
   if (candleResult.status === 'fulfilled') {
     rows = candleResult.value;
@@ -247,26 +247,29 @@ async function goldQuote(interval = '1h') {
       alignment = { status: 'current_bar_updated', offset: 0, reference: 'live XAUUSD quote', lastBarAgeSeconds: nowSeconds - currentBucket };
       if (rows.length >= 60) {
         technical = analyzeGold(rows, interval);
-      } else if (interval === '1m') {
-        // A few public XAUUSD providers return only a short 1m window. Keep
-        // those genuine 1m candles on the chart, but run Sati's indicators on
-        // the same XAUUSD spot instrument at 5m rather than inventing bars or
-        // substituting PAXG prices for XAUUSD.
-        try {
-          const analysisRows = await goldCandles('5m');
-          const analysisLast = analysisRows[analysisRows.length - 1];
-          const analysisTime = analysisLast ? Math.floor(Date.parse(analysisLast.time) / 1000) : NaN;
-          if (analysisLast && Number.isFinite(analysisTime) && nowSeconds - analysisTime <= 600) {
+      } else if (['1m','5m','15m','30m'].includes(interval)) {
+        // Keep the chart's native XAUUSD candles. If that interval has too
+        // little history for indicators, analyze the same spot instrument on
+        // 5m (or 1h when 5m history is also short) and return those bars
+        // separately so Sati never mixes candle intervals.
+        const fallbacks = interval === '1m' ? ['5m','1h'] : ['1h'];
+        for (const analysisInterval of fallbacks) {
+          try {
+            const candidateRows = await goldCandles(analysisInterval);
+            if (!Array.isArray(candidateRows) || candidateRows.length < 60) continue;
+            const analysisLast = candidateRows[candidateRows.length - 1];
+            const analysisTime = analysisLast ? Math.floor(Date.parse(analysisLast.time) / 1000) : NaN;
+            const analysisSeconds = analysisInterval === '5m' ? 300 : 3600;
+            if (!analysisLast || !Number.isFinite(analysisTime) || nowSeconds - analysisTime > analysisSeconds * 2) continue;
             analysisLast.high = Math.max(analysisLast.high, price);
             analysisLast.low = Math.min(analysisLast.low, price);
             analysisLast.close = price;
-          }
-          technical = analyzeGold(analysisRows, '5m');
-          technical.chartTimeframe = '1m';
-          technical.analysisNote = 'تحليل الساطي يستخدم شموع XAUUSD الأصلية بفاصل 5 دقائق لأن مزود الدقيقة أعاد تاريخاً قصيراً فقط؛ الشارت يحتفظ بشموع الدقيقة الأصلية.';
-        } catch (analysisError) {
-          technical = null;
-          candles.analysisError = String(analysisError && analysisError.message || analysisError);
+            analysisRows = candidateRows;
+            technical = analyzeGold(analysisRows, analysisInterval);
+            technical.chartTimeframe = interval;
+            technical.analysisNote = 'تحليل الساطي يستخدم شموع XAUUSD الأصلية بفاصل ' + analysisInterval + ' لأن تاريخ فاصل الشارت غير كافٍ؛ لم يتم استبدال الذهب بأصل آخر.';
+            break;
+          } catch (_) { /* try the next same-instrument timeframe */ }
         }
       }
       candles = {
@@ -296,6 +299,7 @@ async function goldQuote(interval = '1h') {
     alignment,
     note: 'تبقى الشموع التاريخية الأصلية كما هي؛ يُحدّث السعر الحي الشمعة الحالية فقط، وتُحجب الإشارة إذا كانت الشموع قديمة.',
     candles, technical,
+    analysisOhlc: analysisRows ? analysisRows.map(x => ({ time: x.time, open: x.open, high: x.high, low: x.low, close: x.close, volume: 0 })) : null,
     ohlc: rows.map(x => ({ time: x.time, open: x.open, high: x.high, low: x.low, close: x.close, volume: 0 })),
     ohlcDaily: []
   };
