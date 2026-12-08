@@ -4982,10 +4982,15 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
     good: {}, srcName: {}, stale: {}, _staleT: null,
 
     async _binance(cfg, tf, limit) {
-      const r = await jget('https://data-api.binance.vision/api/v3/klines?symbol=' + cfg.symbol +
-        '&interval=' + tf + '&limit=' + limit);
-      if (!Array.isArray(r) || !r.length) throw new Error('binance: no candles');
-      return r.map(k => ({ t: Math.floor(k[0] / 1000), o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] }));
+      // Use the same-origin server proxy so the chart does not depend on
+      // browser CORS, DNS, or regional access to Binance's public REST host.
+      const url = '/api/crypto-candles?symbol=' + encodeURIComponent(cfg.symbol) +
+        '&interval=' + encodeURIComponent(tf) + '&limit=' + encodeURIComponent(limit);
+      const r = await jget(url, 10000);
+      if (!r || !r.ok || !Array.isArray(r.candles) || !r.candles.length) {
+        throw new Error(r && r.error || 'Binance proxy returned no candles');
+      }
+      return r.candles.map(k => ({ t: +k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, v: +k.v }));
     },
 
     async _okx(cfg, tf, limit) {
@@ -6786,7 +6791,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
     ro.observe(host);
 
     // fetch data
-    SYM = 'btc'; layout.sym = 'btc';
+    SYM = SYMBOLS[layout.sym] ? layout.sym : 'xau'; layout.sym = SYM;
     LIVE.load(SYM)
       .then(d => {
         DATA = d;
