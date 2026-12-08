@@ -5157,10 +5157,19 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       const cfg = SYMBOLS[sym].live;
       let url, onOpen = null, onMsg;
 
-      if (sym === 'xau' || cfg.kind === 'goldApi') {
-        // XAUUSD must stay on the broker-style spot quote. Do not mix a
-        // tokenized-gold or futures contract WebSocket into the spot chart.
-        // Keep the existing fast 750ms spot poll below as the live updater.
+      if (sym === 'xau') {
+        // Continuous gold-linked trades from Binance USD-M TradFi.
+        // This is a futures reference stream, not broker spot candle history.
+        url = 'wss://fstream.binance.com/market/ws/xauusdt@aggTrade';
+        onMsg = ev => {
+          try {
+            const m = JSON.parse(ev.data);
+            if (m && m.p && m.T) {
+              this.onTick(sym, +m.p, Math.floor(+m.T / 1000), +m.q, m.m === true);
+            }
+          } catch (e) {}
+        };
+      } else if (cfg.kind === 'goldApi') {
         url = null;
       } else if (cfg.kind === 'binance') {
         url = 'wss://data-stream.binance.vision/ws/' + cfg.symbol.toLowerCase() + '@trade';
@@ -5215,7 +5224,9 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       // Binance Futures WebSocket trades whenever that connection is healthy.
       this.poll = setInterval(async () => {
         if (document.hidden) return;
-        if (Date.now() - this.lastTick < 700 || this._pb) return;
+        // XAU ticks arrive from the persistent WebSocket; REST is disconnect fallback only.
+        if (sym === 'xau' && this.wsOk) return;
+        if (Date.now() - this.lastTick < (sym === 'xau' ? 5000 : 700) || this._pb) return;
         this._pb = true;
         try {
           const p = await this.fetchPrice(sym);
@@ -5232,7 +5243,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
           }
         } catch (e) {}
         finally { this._pb = false; }
-      }, sym === 'xau' ? 750 : 350);
+      }, sym === 'xau' ? 5000 : 350);
     },
 
     stopStream() {
