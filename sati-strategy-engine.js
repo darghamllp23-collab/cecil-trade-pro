@@ -182,7 +182,8 @@
     if(sym==='xau'){
       const r=await fetch('/api/market?action=gold&interval=1h',{cache:'no-store'});if(!r.ok)throw new Error('XAUUSD HTTP '+r.status);
       const e=await r.json(),p=e?.data||e;
-      if(e?.ok===false||p?.symbol!=='XAUUSD'||p?.alignment?.status!=='aligned'||p?.candles?.status!=='ok'||!Array.isArray(p?.ohlc))throw new Error(p?.candles?.error||e?.error||'شموع الذهب غير متطابقة مع السعر المرجعي');
+      const alignment=p?.alignment||{},alignmentOk=['aligned','current_bar_updated'].includes(alignment.status)&&Number(alignment.offset)===0;
+      if(e?.ok===false||p?.symbol!=='XAUUSD'||!alignmentOk||p?.candles?.status!=='ok'||!Array.isArray(p?.ohlc))throw new Error(p?.candles?.error||e?.error||'شموع الذهب غير متطابقة مع السعر المرجعي أو غير متزامنة');
       const q=p.ohlc.map(x=>({t:Math.floor(Date.parse(x.time)/1000),o:+x.open,h:+x.high,l:+x.low,c:+x.close,v:Number.isFinite(+x.volume)?+x.volume:0}));
       return normalizeBars(q,'1h');
     }
