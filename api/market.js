@@ -126,7 +126,7 @@ async function goldCandles(interval = '1h') {
       low: Number(x.l ?? x.low), close: Number(x.c ?? x.close),
       volume: Number(x.v ?? x.volume ?? 0)
     })).filter(x => x.time && [x.open, x.high, x.low, x.close].every(Number.isFinite) && x.low > 0 && x.high >= x.low);
-    if (rows.length < 20) throw new Error('XAUUSD historical candles unavailable: Yahoo: ' + String(yahooError && yahooError.message || yahooError) + '; XAUS returned ' + rows.length + ' valid candles');
+    if (rows.length < (intervalName === '1m' ? 10 : 20)) throw new Error('XAUUSD historical candles unavailable: Yahoo: ' + String(yahooError && yahooError.message || yahooError) + '; XAUS returned ' + rows.length + ' valid candles');
     rows.source = 'XAUS chart API XAU ' + intervalName;
     rows.dataState = d.data_state || null;
     rows.updatedAt = d.updated_at || null;
@@ -245,8 +245,40 @@ async function goldQuote(interval = '1h') {
       }
       rows.source = (rows.source || 'XAUUSD historical candles') + ' · live spot updated current bar';
       alignment = { status: 'current_bar_updated', offset: 0, reference: 'live XAUUSD quote', lastBarAgeSeconds: nowSeconds - currentBucket };
-      technical = analyzeGold(rows, interval);
-      candles = { status: 'ok', source: technical.source, timeframe: technical.timeframe, count: technical.candleCount, lastCandleAt: technical.lastCandleAt };
+      if (rows.length >= 60) {
+        technical = analyzeGold(rows, interval);
+      } else if (interval === '1m') {
+        // A few public XAUUSD providers return only a short 1m window. Keep
+        // those genuine 1m candles on the chart, but run Sati's indicators on
+        // the same XAUUSD spot instrument at 5m rather than inventing bars or
+        // substituting PAXG prices for XAUUSD.
+        try {
+          const analysisRows = await goldCandles('5m');
+          const analysisLast = analysisRows[analysisRows.length - 1];
+          const analysisTime = analysisLast ? Math.floor(Date.parse(analysisLast.time) / 1000) : NaN;
+          if (analysisLast && Number.isFinite(analysisTime) && nowSeconds - analysisTime <= 600) {
+            analysisLast.high = Math.max(analysisLast.high, price);
+            analysisLast.low = Math.min(analysisLast.low, price);
+            analysisLast.close = price;
+          }
+          technical = analyzeGold(analysisRows, '5m');
+          technical.chartTimeframe = '1m';
+          technical.analysisNote = 'تحليل الساطي يستخدم شموع XAUUSD الأصلية بفاصل 5 دقائق لأن مزود الدقيقة أعاد تاريخاً قصيراً فقط؛ الشارت يحتفظ بشموع الدقيقة الأصلية.';
+        } catch (analysisError) {
+          technical = null;
+          candles.analysisError = String(analysisError && analysisError.message || analysisError);
+        }
+      }
+      candles = {
+        status: technical ? 'ok' : 'insufficient_for_analysis',
+        source: rows.source || 'XAUUSD historical candles',
+        timeframe: interval,
+        count: rows.length,
+        lastCandleAt: rows[rows.length - 1] && rows[rows.length - 1].time,
+        analysisTimeframe: technical && technical.timeframe || null,
+        analysisSource: technical && technical.source || null,
+        analysisError: candles.analysisError || null
+      };
     } else {
       alignment = { status: 'stale_candles', offset: null, reference: 'live XAUUSD quote', lastBarAgeSeconds: Number.isFinite(lastBucket) ? nowSeconds - lastBucket : null };
       candles = { status: 'stale_candles', error: 'Historical XAUUSD candles are too old to merge with the live quote; analysis withheld.' };
