@@ -118,7 +118,7 @@
     if(impulse&&impulse.c<impulse.o&&impulse.c<lo&&b.h>=impulse.c-a*.25&&b.c<impulse.c&&isBear(b)&&e20<e50&&(!Number.isFinite(volRatio)||volRatio>=1))return plan(c,'SELL',Math.max(b.h,impulse.h)+a*.15,['اندفاع هابط بجسم لا يقل عن 0.85 ATR','الاندفاع كسر قاع النطاق السابق','إعادة اختبار فاشلة مع بقاء السعر تحت مستوى الاندفاع والاتجاه هابط']);
     return null;
   }
-  const RUNNERS={engulfing, pinbar, falsebreak, breakretest:breakoutRetest, chartpattern:chartPattern, priceaction:priceAction, trendpullback:trendPullback, timecycle:timeCycle, momentum};
+  const RUNNERS={engulfing, pinbar, falsebreak:falseBreak, breakretest:breakoutRetest, chartpattern:chartPattern, priceaction:priceAction, trendpullback:trendPullback, timecycle:timeCycle, momentum};
   function normalizeBars(raw,tf){
     const sec=tf==='1h'?3600:900,now=Math.floor(Date.now()/1000);
     const arr=raw.map(k=>Array.isArray(k)?({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}):k).map(x=>({...x,t:x.t>1e12?Math.floor(x.t/1000):Math.floor(x.t)})).filter(x=>[x.t,x.o,x.h,x.l,x.c].every(Number.isFinite)&&x.c>0&&x.h>=x.l&&x.h>=Math.max(x.o,x.c)&&x.l<=Math.min(x.o,x.c)).sort((a,b)=>a.t-b.t);
