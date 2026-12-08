@@ -26,11 +26,20 @@
 
   function currentSelection() {
     const api = terminal();
-    if (!api || typeof api.currentSym !== 'function' || typeof api.currentTf !== 'function') {
+    if (!api || typeof api.getBars !== 'function') {
       throw new Error('واجهة بيانات الساطي غير جاهزة. أغلق النافذة وافتحها مجدداً.');
     }
-    const symbol = String(api.currentSym() || 'xau').toLowerCase();
-    const timeframe = String(api.currentTf() || (symbol === 'xau' ? '1h' : '15m'));
+    // The terminal's Sati state can lag behind the visible chart after a symbol switch.
+    // The selected chart tab is authoritative; fall back to Sati only when no tab is active.
+    const visibleSymbol = $('#symBar .symbtn.on')?.dataset.sym;
+    const apiSymbol = typeof api.currentSym === 'function' ? api.currentSym() : '';
+    const symbol = String(visibleSymbol || apiSymbol || 'xau').toLowerCase();
+    const visibleTimeframe = $('#tfs .tbtn.on')?.dataset.tf;
+    const apiTimeframe = apiSymbol === symbol && typeof api.currentTf === 'function'
+      ? api.currentTf() : '';
+    const allowed = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
+    const candidate = String(visibleTimeframe || apiTimeframe || '15m');
+    const timeframe = allowed.includes(candidate) ? candidate : '15m';
     return { symbol, timeframe, key: symbol + '|' + timeframe };
   }
 
