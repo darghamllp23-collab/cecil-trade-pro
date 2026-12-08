@@ -120,7 +120,7 @@
   }
   const RUNNERS={engulfing, pinbar, falsebreak, breakretest:breakoutRetest, chartpattern:chartPattern, priceaction:priceAction, trendpullback:trendPullback, timecycle:timeCycle, momentum};
   function normalizeBars(raw,tf){
-    const sec=900,now=Math.floor(Date.now()/1000);
+    const sec=tf==='1h'?3600:900,now=Math.floor(Date.now()/1000);
     const arr=raw.map(k=>Array.isArray(k)?({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5]}):k).map(x=>({...x,t:x.t>1e12?Math.floor(x.t/1000):Math.floor(x.t)})).filter(x=>[x.t,x.o,x.h,x.l,x.c].every(Number.isFinite)&&x.c>0&&x.h>=x.l&&x.h>=Math.max(x.o,x.c)&&x.l<=Math.min(x.o,x.c)).sort((a,b)=>a.t-b.t);
     const closed=arr.filter(x=>x.t+sec<=now);
     if(closed.length<80)throw new Error('شموع مغلقة غير كافية: '+closed.length);
