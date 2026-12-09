@@ -2942,7 +2942,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
 
       // Order-book heat bands: a snapshot of resting liquidity, never represented as executed volume.
       const fresh=this.replayTo==null&&flow&&flow.sym===state.sym&&flow.tf===state.tf&&(Date.now()-flow.at)<90000;
-      if(fresh&&Array.isArray(flow.bidWalls)&&Array.isArray(flow.askWalls)){
+      if(fresh&&flow.bookOk===true&&Array.isArray(flow.bidWalls)&&Array.isArray(flow.askWalls)){
         const walls=[...flow.bidWalls.slice(0,5).map(w=>({...w,side:'BID',color:'#34d399'})),...flow.askWalls.slice(0,5).map(w=>({...w,side:'ASK',color:'#fb7185'}))];
         const maxUsd=Math.max(1,...walls.map(w=>w.usd||0));
         for(const w of walls){const y=this.y(w.price);if(y<L.plotT||y>L.mainB)continue;const strength=Math.max(.08,Math.min(.32,(w.usd||0)/maxUsd*.32)),x=L.plotR- Math.max(35,visibleW*.42);
@@ -10386,10 +10386,22 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  const read=(k,f)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??f}catch(e){return f}};
  const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
  const now=()=>Date.now();
+ function classifyPaperPnl(value){
+  const helper=window.SatiPaperAccounting;
+  if(helper&&typeof helper.classify==='function')return helper.classify(value);
+  const pnl=Number(value);return !Number.isFinite(pnl)?'UNKNOWN':pnl>0.005?'WIN':pnl< -0.005?'LOSS':'BREAKEVEN';
+ }
+ function summarizePaperPnl(rows){
+  const helper=window.SatiPaperAccounting;
+  if(helper&&typeof helper.summarize==='function')return helper.summarize(rows);
+  const stats={wins:0,losses:0,breakeven:0,unknown:0,decided:0,net:0,grossWin:0,grossLoss:0,winRate:null,profitFactor:null};
+  for(const row of Array.isArray(rows)?rows:[]){const pnl=Number(row&&row.pnl),outcome=classifyPaperPnl(pnl);if(outcome==='UNKNOWN'){stats.unknown++;continue;}stats.net+=pnl;if(outcome==='WIN'){stats.wins++;stats.grossWin+=pnl;}else if(outcome==='LOSS'){stats.losses++;stats.grossLoss+=Math.abs(pnl);}else stats.breakeven++;}
+  stats.decided=stats.wins+stats.losses;stats.winRate=stats.decided?stats.wins/stats.decided*100:null;stats.profitFactor=stats.grossLoss>0?stats.grossWin/stats.grossLoss:(stats.grossWin>0?Infinity:null);return stats;
+ }
  let account=read(KEYS.account,{balance:10000,initial:10000});
  let orderFlowTimer=null,orderFlowBusy=false;
  let journal=read(KEYS.journal,[]),trades=read(KEYS.trades,[]),lastAnalysis=null,lastBars=null,lastAnalysisSym=null,lastAnalysisTf=null;
- let autoTimer=null, scanning=false, autoTradeTimer=null, autoTradeBusy=false, monitorTimer=null, autoLastBar={}, lastMTFConsensus=null;
+  let autoTimer=null, scanning=false, autoTradeTimer=null, autoTradeBusy=false, monitorTimer=null, quoteMonitorTimer=null, quoteMonitorBusy=false, autoLastBar={}, lastMTFConsensus=null;
  function live(){return window.__LIVE||null}
  function currentSym(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.sym||l?.sym;return v==='btc'?'btc':(COINS.includes(v)?v:(v||'btc'))}
  function currentTf(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.tf||l?.tf;const sym=currentSym();return SEC[v]?v:(sym==='xau'?'1h':'15m')}
@@ -10577,12 +10589,13 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    const book=results[0].status==='fulfilled'?results[0].value:null,tape=results[1].status==='fulfilled'?results[1].value:null;
    const walls=rows=>Array.isArray(rows)?rows.map(x=>({price:+x[0],qty:+x[1],usd:(+x[0])*(+x[1])})).filter(x=>Number.isFinite(x.price)&&Number.isFinite(x.usd)&&x.price>0&&x.usd>0).sort((a,b)=>b.usd-a.usd).slice(0,8):[];
    const bidWalls=book?walls(book.bids):[],askWalls=book?walls(book.asks):[];
-   let buyUsd=0,sellUsd=0,buyCount=0,sellCount=0;
+    let buyUsd=0,sellUsd=0,buyCount=0,sellCount=0,latestTapeAt=0;
    const footprint=Array.from({length:window.__chart?.candles?.length||0},()=>({buy:0,sell:0,count:0}));
    const bars=window.__chart?.candles||[];
    if(Array.isArray(tape))for(const x of tape){
     const value=(+x.p)*(+x.q),rawStamp=+(x.T??x.E??x.time),stamp=rawStamp>1e12?rawStamp/1000:rawStamp;
-    if(!(value>0&&Number.isFinite(value)))continue;
+     if(!(value>0&&Number.isFinite(value)))continue;
+     if(Number.isFinite(stamp)&&stamp>0)latestTapeAt=Math.max(latestTapeAt,stamp*1000);
     const buyerInitiated=x.m!==true;
     if(buyerInitiated){buyUsd+=value;buyCount++}else{sellUsd+=value;sellCount++}
     if(bars.length&&Number.isFinite(stamp)){
@@ -10593,7 +10606,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    }
    const cvd=Array(bars.length).fill(NaN);let cumulative=0;
    for(let i=0;i<bars.length;i++){const d=footprint[i];if(d&&d.buy+d.sell>0)cumulative+=d.buy-d.sell;cvd[i]=cumulative}
-   window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd,sellUsd,buyCount,sellCount,bidWalls,askWalls,footprint,cvd,bookOk:!!book,tapeOk:Array.isArray(tape),bookError:results[0].status==='rejected'?String(results[0].reason?.message||results[0].reason):(isGold?'REST depth unavailable in this region; trade tape is from Binance WebSocket':''),tapeError:results[1].status==='rejected'?String(results[1].reason?.message||results[1].reason):''};
+    const nowAt=now(),tapeAge=latestTapeAt>0?nowAt-latestTapeAt:Infinity,tapeFresh=Array.isArray(tape)&&tape.length>0&&tapeAge>=-5000&&tapeAge<=90000;
+    const bookValid=!!(book&&Array.isArray(book.bids)&&Array.isArray(book.asks));
+    window.__SATI_ORDERFLOW__={sym,tf,at:nowAt,lastTapeAt:latestTapeAt,buyUsd,sellUsd,buyCount,sellCount,bidWalls,askWalls,footprint,cvd,bookOk:bookValid,tapeOk:tapeFresh,bookError:
    if(window.__chart)window.__chart.draw();
   }catch(e){window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd:null,sellUsd:null,bidWalls:[],askWalls:[],footprint:[],cvd:[],error:e.message};if(window.__chart)window.__chart.draw()}
   finally{orderFlowBusy=false}
@@ -10634,7 +10649,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  function buildSatiConfluence(a){
   const sym=lastAnalysisSym||currentSym(),tf=lastAnalysisTf||currentTf(),lq=lastBars?liquidityFromBars(lastBars):null,mtf=lastMTFConsensus;
-  const flow=window.__SATI_ORDERFLOW__,fresh=!!(flow&&flow.sym===sym&&flow.tf===tf&&now()-flow.at<90000&&flow.tapeOk);
+   const flow=window.__SATI_ORDERFLOW__,flowAge=flow?now()-Number(flow.at):Infinity,fresh=!!(flow&&flow.sym===sym&&flow.tf===tf&&flowAge>=0&&flowAge<=90000&&flow.tapeOk&&Number.isFinite(Number(flow.lastTapeAt))&&now()-Number(flow.lastTapeAt)>=-5000&&now()-Number(flow.lastTapeAt)<=90000),bookFresh=!!(flow&&flow.sym===sym&&flow.tf===tf&&flowAge>=0&&flowAge<=90000&&flow.bookOk===true);
   const reasons=[],checks=[];let score=0,decision='NO TRADE',side=null,plan=null;
   if(a?.signal==='BUY'||a?.signal==='SELL'){side=a.signal;score+=2;reasons.push('التحليل الفني يؤيد '+side+' ('+a.bull+'/5 صعود، '+a.bear+'/5 هبوط).')}
   else{side=null;reasons.push('التحليل الفني محايد؛ لا يوجد اتجاه أساسي كافٍ.')}
@@ -10651,7 +10666,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    else if(flowSide&&side&&flowSide!==side)reasons.push('تدفق الصفقات المنفذة يعاكس الاتجاه الفني؛ تعارض في الـ Order Flow.')
    else reasons.push('تدفق الصفقات متوازن نسبياً ولا يعطي أفضلية واضحة.')
   }else reasons.push(sym==='xau'?'لا تتوفر صفقات موحدة موثوقة للذهب الفوري؛ تم استبعاد Footprint/CVD من القرار.':'بيانات الصفقات المنفذة غير حديثة أو غير متاحة.')
-  if(fresh&&Array.isArray(flow.bidWalls)&&Array.isArray(flow.askWalls)){
+  if(bookFresh&&Array.isArray(flow.bidWalls)&&Array.isArray(flow.askWalls)){
    const bid=flow.bidWalls.reduce((v,x)=>v+(+x.usd||0),0),ask=flow.askWalls.reduce((v,x)=>v+(+x.usd||0),0),ratio=bid+ask?(bid-ask)/(bid+ask):0;
    bookSide=ratio>.18?'BUY':ratio<-.18?'SELL':null;
    if(bookSide&&bookSide===side){score+=1;reasons.push('لقطة دفتر الأوامر تميل إلى '+(bookSide==='BUY'?'الشراء':'البيع')+'؛ هذا عمق أوامر معلقة وليس صفقات منفذة.')}
@@ -10677,12 +10692,40 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   return result;
  }
  function renderRisk(){const side=lastAnalysis?.signal==='SELL'?'SELL':'BUY',p=getRiskPlan(side);$('satiRiskMetrics').innerHTML=[['الدخول المرجعي',fmt(p.entry,6)],['وقف الخسارة',fmt(p.stop,6)],['الهدف',fmt(p.target,6)],['حجم الصفقة',fmt(p.qty,6)+' '+lastAnalysisSym.toUpperCase()],['القيمة الاسمية',fmt(p.notional,2)+' USDT'],['المخاطرة الفعلية',fmt(p.actualRisk,2)+' USDT'],['نسبة العائد/المخاطرة',p.rr+'R'],['رصيد الحساب',fmt(p.balance,2)+' USDT']].map(x=>'<div class="sati-card"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('');$('satiRiskStatus').textContent='تم الحساب على إغلاق آخر شمعة. تم تقييد حجم الصفقة برصيد الحساب من دون رافعة.';return p}
- function addJournal(sym,type,detail){journal.unshift({id:now()+Math.random(),time:now(),sym,type,detail:String(detail||'')});journal=journal.slice(0,500);write(KEYS.journal,journal);renderAccount()}
- function openPaper(side){
+  function addJournal(sym,type,detail){journal.unshift({id:now()+Math.random(),time:now(),sym,type,detail:String(detail||'')});journal=journal.slice(0,500);const saved=write(KEYS.journal,journal);renderAccount();return saved;}
+  function openPaper(side){
+   if(!lastAnalysis||!lastBars)throw new Error('قم بتحديث تحليل الساطي أولاً');
+   const sym=lastAnalysisSym||currentSym();
+   if(!COINS.includes(sym))throw new Error('الأصل غير مدعوم في الحساب التجريبي');
+   if(trades.some(t=>t.sym===sym&&t.status==='OPEN'))throw new Error('لديك صفقة مفتوحة على هذا الأصل؛ أغلقها قبل فتح أخرى');
+   const p=getRiskPlan(side),t={id:now()+Math.random(),sym,side,entry:p.entry,qty:p.qty,stop:p.stop,target:p.target,riskMoney:p.actualRisk,openedAt:now(),entryBar:lastAnalysis.bar,tf:lastAnalysisTf||currentTf(),status:'OPEN',entryFee:p.notional*.001};
+   trades.unshift(t);
+   if(!write(KEYS.trades,trades)){trades.shift();throw new Error('تعذر حفظ الصفقة في ذاكرة المتصفح؛ لم يتم فتحها. أفرغ مساحة التخزين ثم أعد المحاولة.');}
+   const journalSaved=addJournal(sym,'فتح صفقة تجريبية',side+' @ '+fmt(p.entry,6)+' · الكمية '+fmt(p.qty,6));
+   if(journalSaved)toast('تم فتح صفقة تجريبية');else setTop('الصفقة مفتوحة ومحفوظة، لكن تعذر حفظ سجل العملية.',false);
+  }
   if(!lastAnalysis||!lastBars)throw new Error('قم بتحديث التحليل أولاً');const sym=lastAnalysisSym||currentSym();if(!COINS.includes(sym))throw new Error('الأصل غير مدعوم في الحساب التجريبي');if(trades.some(t=>t.sym===sym&&t.status==='OPEN'))throw new Error('لديك صفقة مفتوحة على هذا الأصل؛ أغلقها قبل فتح أخرى');
   const p=getRiskPlan(side),t={id:now()+Math.random(),sym,side,entry:p.entry,qty:p.qty,stop:p.stop,target:p.target,riskMoney:p.actualRisk,openedAt:now(),entryBar:lastAnalysis.bar,tf:lastAnalysisTf||currentTf(),status:'OPEN',entryFee:p.notional*.001};trades.unshift(t);write(KEYS.trades,trades);addJournal(sym,'فتح صفقة تجريبية',side+' @ '+fmt(p.entry,6)+' · الكمية '+fmt(p.qty,6));toast('تم فتح صفقة تجريبية');
  }
- function closePaper(id,price,reason){const t=trades.find(x=>x.id===id&&x.status==='OPEN');if(!t)return;const exit=+price;if(!(exit>0))throw new Error('سعر الإغلاق غير صالح');const gross=(t.side==='BUY'?exit-t.entry:t.entry-exit)*t.qty,exitFee=exit*t.qty*.001,net=gross-(t.entryFee||0)-exitFee;t.status='CLOSED';t.exit=exit;t.closedAt=now();t.reason=reason||'إغلاق يدوي';t.pnl=net;account.balance=(+account.balance||10000)+net;write(KEYS.account,account);write(KEYS.trades,trades);addJournal(t.sym,'إغلاق صفقة',t.side+' · '+t.reason+' · صافي '+fmt(net,2)+' USDT');renderAccount();}
+  function closePaper(id,price,reason){
+   const t=trades.find(x=>x.id===id&&x.status==='OPEN');if(!t)return;
+   const exit=+price;if(!(exit>0))throw new Error('سعر الإغلاق غير صالح');
+   const before=Object.assign({},t),balanceBefore=account.balance;
+   const gross=(t.side==='BUY'?exit-t.entry:t.entry-exit)*t.qty,exitFee=exit*t.qty*.001,net=gross-(t.entryFee||0)-exitFee;
+   t.status='CLOSED';t.exit=exit;t.closedAt=now();t.reason=reason||'إغلاق يدوي';t.pnl=net;
+   account.balance=(+account.balance||10000)+net;
+   const tradesSaved=write(KEYS.trades,trades),balanceSaved=tradesSaved&&write(KEYS.account,account);
+   if(!tradesSaved||!balanceSaved){
+    account.balance=balanceBefore;
+    Object.keys(t).forEach(k=>{if(!(k in before))delete t[k];});
+    Object.assign(t,before);
+    write(KEYS.trades,trades);write(KEYS.account,account);
+    throw new Error('تعذر حفظ إغلاق الصفقة ورصيد الحساب؛ أُعيدت الصفقة إلى حالة مفتوحة.');
+   }
+   const journalSaved=addJournal(t.sym,'إغلاق صفقة تجريبية',t.side+' · '+t.reason+' · صافي '+fmt(net,2)+' USDT');
+   if(!journalSaved)setTop('تم إغلاق الصفقة وحفظ الرصيد، لكن تعذر حفظ سجل العملية.',false);
+   renderAccount();
+  }
  async function checkPaperExits(sym,bars,tf){
   const active=trades.filter(t=>t.status==='OPEN'&&t.sym===sym);if(!active.length)return;
   for(const t of active){const later=bars.filter(b=>b.t>Math.floor(t.entryBar));for(const b of later){let exit=null,why='';if(t.side==='BUY'){const hitS=b.l<=t.stop,hitT=b.h>=t.target;if(hitS){exit=t.stop;why=hitT?'وقف وهدف في نفس الشمعة — احتساب الوقف أولاً':'وقف الخسارة'}else if(hitT){exit=t.target;why='تحقق الهدف'}}else{const hitS=b.h>=t.stop,hitT=b.l<=t.target;if(hitS){exit=t.stop;why=hitT?'وقف وهدف في نفس الشمعة — احتساب الوقف أولاً':'وقف الخسارة'}else if(hitT){exit=t.target;why='تحقق الهدف'}}if(exit){closePaper(t.id,exit,why);break}}}
@@ -10720,17 +10763,51 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    openPaper(a.signal);$('satiAutoTradeStatus').textContent='توافق 1h و4h واليومي. فتح الساطي صفقة '+a.signal+' تجريبية على '+sym.toUpperCase()+'.';
   }finally{autoTradeBusy=false}
  }
- async function monitorPaperTrades(){
+ async function readPaperQuote(sym){
+   const l=live();if(!l||typeof l.fetchPrice!=='function')throw new Error('مصدر السعر غير جاهز');
+   const tickAge=now()-(Number(l.lastTick)||0);
+   if(l.sym===sym&&Number.isFinite(+l.price)&&+l.price>0&&tickAge>=0&&tickAge<=8000)return +l.price;
+   let price=Number(await l.fetchPrice(sym));
+   if(sym!=='xau'&&l.offset&&Number.isFinite(Number(l.offset[sym])))price+=Number(l.offset[sym]);
+   if(!Number.isFinite(price)||price<=0)throw new Error('سعر السوق الحي غير صالح');
+   if(sym==='xau'){
+    const stamp=Number(l.lastGoldQuoteTimestamp);
+    if(Number.isFinite(stamp)&&stamp>0&&now()/1000-stamp>30)throw new Error('تحديث سعر الذهب متأخر؛ تم منع إغلاق الصفقة بسعر قديم');
+   }
+   return price;
+  }
+  function checkPaperQuoteExits(sym,price){
+   const helper=window.SatiPaperAccounting;
+   for(const t of trades.filter(x=>x.status==='OPEN'&&x.sym===sym)){
+    const trigger=helper&&typeof helper.quoteExit==='function'?helper.quoteExit(t,price):null;
+    if(trigger)closePaper(t.id,trigger.price,trigger.reason);
+   }
+  }
+  async function monitorPaperQuotes(){
+   if(quoteMonitorBusy)return;
+   quoteMonitorBusy=true;
+   try{
+    const symbols=[...new Set(trades.filter(t=>t.status==='OPEN').map(t=>t.sym))];
+    for(let i=0;i<symbols.length;i+=3){
+     const batch=symbols.slice(i,i+3);
+     const settled=await Promise.allSettled(batch.map(sym=>readPaperQuote(sym)));
+     settled.forEach((result,index)=>{if(result.status==='fulfilled')checkPaperQuoteExits(batch[index],result.value);});
+    }
+   }finally{quoteMonitorBusy=false}
+  }
+  async function monitorPaperTrades(){
   const open=trades.filter(t=>t.status==='OPEN');if(!open.length)return;
   const groups=[...new Map(open.map(t=>[t.sym+'|'+t.tf,{sym:t.sym,tf:t.tf}])).values()];
-  for(const g of groups){try{const bars=await getBars(g.sym,g.tf,true);await checkPaperExits(g.sym,bars,g.tf)}catch(e){const s=$('satiAutoTradeStatus');if(s)s.textContent='مراقبة '+g.sym.toUpperCase()+': '+e.message}}
+  for(const g of groups){
+   try{const bars=await getBars(g.sym,g.tf,true);await checkPaperExits(g.sym,bars,g.tf)}catch(e){const s=$('satiAutoTradeStatus');if(s)s.textContent='مراقبة '+g.sym.toUpperCase()+': '+e.message}
+  }
   renderAccount();
  }
 
  function renderAccount(){
-  const bal=+account.balance||0,open=trades.filter(t=>t.status==='OPEN'),closed=trades.filter(t=>t.status==='CLOSED'),wins=closed.filter(t=>t.pnl>0).length,pl=closed.reduce((s,t)=>s+(+t.pnl||0),0),grossWin=closed.filter(t=>t.pnl>0).reduce((s,t)=>s+(+t.pnl||0),0),grossLoss=Math.abs(closed.filter(t=>t.pnl<0).reduce((s,t)=>s+(+t.pnl||0),0)),validR=closed.filter(t=>Number.isFinite(+t.riskMoney)&&+t.riskMoney>0),avgR=validR.length?validR.reduce((s,t)=>s+(+t.pnl/+t.riskMoney),0)/validR.length:NaN,chronological=closed.slice().sort((a,b)=>(+a.closedAt||0)-(+b.closedAt||0));let losingStreak=0,maxLosingStreak=0;for(const t of chronological){if(+t.pnl<0){losingStreak++;maxLosingStreak=Math.max(maxLosingStreak,losingStreak)}else losingStreak=0;}
-  const profitFactor=grossLoss?fmt(grossWin/grossLoss,2):(grossWin?'∞':'—');
-  $('satiAccountMetrics').innerHTML=[['الرصيد التجريبي',fmt(bal,2)+' USDT'],['الصفقات المفتوحة',String(open.length)],['الصفقات المغلقة',String(closed.length)],['نسبة الفوز المحققة',closed.length?fmt(wins/closed.length*100,1)+'%':'—'],['صافي الربح المحقق',fmt(pl,2)+' USDT'],['متوسط نتيجة الصفقة',closed.length?fmt(pl/closed.length,2)+' USDT':'—'],['Profit Factor',profitFactor],['متوسط العائد R',Number.isFinite(avgR)?fmt(avgR,2)+'R':'—'],['أطول سلسلة خسائر',String(maxLosingStreak)],['الربح غير المحقق','يُحدّث عند فحص الأصل']].map(x=>'<div class="sati-card"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('');
+  const bal=+account.balance||0,open=trades.filter(t=>t.status==='OPEN'),closed=trades.filter(t=>t.status==='CLOSED'),pnlStats=summarizePaperPnl(closed),wins=pnlStats.wins,losses=pnlStats.losses,breakeven=pnlStats.breakeven,decided=pnlStats.decided,pl=pnlStats.net,grossWin=pnlStats.grossWin,grossLoss=pnlStats.grossLoss,validR=closed.filter(t=>Number.isFinite(+t.riskMoney)&&+t.riskMoney>0),avgR=validR.length?validR.reduce((s,t)=>s+(+t.pnl/+t.riskMoney),0)/validR.length:NaN,chronological=closed.slice().sort((a,b)=>(+a.closedAt||0)-(+b.closedAt||0));let losingStreak=0,maxLosingStreak=0;for(const t of chronological){if(classifyPaperPnl(t.pnl)==='LOSS'){losingStreak++;maxLosingStreak=Math.max(maxLosingStreak,losingStreak)}else losingStreak=0;}
+  const profitFactor=pnlStats.profitFactor==null?'—':(Number.isFinite(pnlStats.profitFactor)?fmt(pnlStats.profitFactor,2):'∞');
+  $('satiAccountMetrics').innerHTML=[['الرصيد التجريبي',fmt(bal,2)+' USDT'],['الصفقات المفتوحة',String(open.length)],['الصفقات المغلقة',String(closed.length)],['الرابحة',String(wins)],['الخاسرة',String(losses)],['التعادل',String(breakeven)],['الصفقات المحسومة',String(decided)],['نسبة الفوز (دون التعادل)',decided?fmt(wins/decided*100,1)+'%':'—'],['صافي الربح المحقق',fmt(pl,2)+' USDT'],['متوسط نتيجة الصفقة',closed.length?fmt(pl/closed.length,2)+' USDT':'—'],['Profit Factor',profitFactor],['متوسط العائد R',Number.isFinite(avgR)?fmt(avgR,2)+'R':'—'],['أطول سلسلة خسائر',String(maxLosingStreak)],['الربح غير المحقق','يُحدّث عند فحص الأصل']].map(x=>'<div class="sati-card"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('');
   $('satiOpenTrades').innerHTML=open.length?open.map(t=>'<tr><td>'+t.sym.toUpperCase()+'</td><td class="'+(t.side==='BUY'?'sati-up':'sati-down')+'">'+t.side+'</td><td>'+fmt(t.entry,6)+'</td><td>'+fmt(t.qty,6)+'</td><td>'+fmt(t.stop,6)+'</td><td>'+fmt(t.target,6)+'</td><td>يُحدّث عند فحص الشموع</td><td><button class="sati-btn danger" data-close-trade="'+t.id+'">إغلاق</button></td></tr>').join(''):'<tr><td colspan="8">لا توجد صفقات مفتوحة.</td></tr>';
   $('satiJournalBody').innerHTML=journal.length?journal.slice(0,100).map(j=>'<tr><td>'+esc(new Date(j.time).toLocaleString())+'</td><td>'+esc(j.sym.toUpperCase())+'</td><td>'+esc(j.type)+'</td><td>'+esc(j.detail)+'</td></tr>').join(''):'<tr><td colspan="4">لا توجد سجلات بعد.</td></tr>';
   syncChartLevels();
@@ -10744,9 +10821,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    peak=Math.max(peak,equity);maxDD=Math.max(maxDD,(peak-equity)/peak*100);
   }
   if(position){const b=bars[bars.length-1],exit=b.c,gross=(position.side==='BUY'?exit-position.entry:position.entry-exit)*position.qty,net=gross-position.entry*position.qty*fee-exit*position.qty*fee;equity+=net;out.push({...position,exit,exitTime:b.t,pnl:net,reason:'نهاية البيانات'});}
-  const wins=out.filter(x=>x.pnl>0),loss=out.filter(x=>x.pnl<=0),grossWin=wins.reduce((s,x)=>s+x.pnl,0),grossLoss=Math.abs(loss.reduce((s,x)=>s+x.pnl,0));return {out,equity,net:equity-10000,winRate:out.length?wins.length/out.length*100:0,maxDD,profitFactor:grossLoss?grossWin/grossLoss:(grossWin?Infinity:0),wins:wins.length,losses:loss.length};
+  const pnlStats=summarizePaperPnl(out);return {out,equity,net:equity-10000,winRate:pnlStats.winRate,decided:pnlStats.decided,maxDD,profitFactor:pnlStats.profitFactor,wins:pnlStats.wins,losses:pnlStats.losses,breakeven:pnlStats.breakeven};
  }
- async function runBacktest(){const sym=currentSym();if(!COINS.includes(sym))throw new Error('اختر أصلاً مدعوماً');const selectedTf=$('satiBTTimeframe').value,tf=sym==='xau'?(['1h','4h','1d'].includes(selectedTf)?selectedTf:'1h'):selectedTf;if(sym==='xau'&&tf!==selectedTf)$('satiBTTimeframe').value=tf;$('satiBTStatus').textContent='جارٍ تحميل البيانات التاريخية وإجراء محاكاة بلا استخدام بيانات مستقبلية…'+(sym==='xau'?' · الذهب يستخدم '+tf+' لأن مصدر XAUUSD لا يوفر 5m/15m موثقة.':'');const bars=await getBars(sym,tf,true),fee=+$('satiBTFees').value||0,result=backtest(bars,fee);$('satiBTMetrics').innerHTML=[['عدد الصفقات',result.out.length],['نسبة الفوز',fmt(result.winRate,1)+'%'],['صافي النتيجة',fmt(result.net,2)+' USDT'],['Profit Factor',Number.isFinite(result.profitFactor)?fmt(result.profitFactor,2):'∞'],['أقصى تراجع',fmt(result.maxDD,2)+'%'],['نهاية الرصيد الافتراضي',fmt(result.equity,2)+' USDT']].map(x=>'<div class="sati-card"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('');$('satiBTBody').innerHTML=result.out.slice(-30).reverse().map(t=>'<tr><td>'+fmtTime(t.entryTime)+'</td><td>'+fmtTime(t.exitTime)+'</td><td>'+t.side+'</td><td>'+fmt(t.entry,6)+'</td><td>'+fmt(t.exit,6)+'</td><td class="'+(t.pnl>=0?'sati-up':'sati-down')+'">'+fmt(t.pnl,2)+' ('+t.reason+')</td></tr>').join('')||'<tr><td colspan="6">لم تظهر صفقات وفق شروط الاستراتيجية في هذه العينة.</td></tr>';$('satiBTStatus').textContent='اكتمل الاختبار على '+bars.length+' شمعة '+tf+' · '+(live()?.srcName?.[sym]||'مصدر السوق')+' · العمولة '+fee+'% لكل جهة. النتائج قبل أي تكاليف غير ممثلة أو انزلاق سعري.';return result;}
+  $('satiBTMetrics').innerHTML=[['عدد الصفقات',result.out.length],['الرابحة',result.wins],['الخاسرة',result.losses],['التعادل',result.breakeven],['نسبة الفوز (دون التعادل)',result.decided?fmt(result.winRate,1)+'%':'—'],['صافي النتيجة',fmt(result.net,2)+' USDT'],['Profit Factor',result.profitFactor==null?'—':(Number.isFinite(result.profitFactor)?fmt(result.profitFactor,2):'∞')],['أقصى تراجع',fmt(result.maxDD,2)+'%'],['نهاية الرصيد الافتراضي',fmt(result.equity,2)+' USDT']].map(x=>'<div class="sati-card"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('');
  async function scanMarkets(){if(scanning)return;scanning=true;$('satiScannerStatus').textContent='جارٍ فحص الذهب على الساعة والعملات الرقمية على 15 دقيقة…';const rows=[];try{for(const sym of COINS){const tf=sym==='xau'?'1h':'15m';try{const bars=await getBars(sym,tf,true),a=analyze(bars,tf);rows.push({sym,a,tf});if(a.signal!=='NEUTRAL'){const key=sym+'|'+a.signal+'|'+a.bar,lastSent=read(KEYS.alerts,{});if(lastSent[sym]!==key){lastSent[sym]=key;write(KEYS.alerts,lastSent);sendAlert(sym,a)}}}catch(e){rows.push({sym,error:e.message,tf})}}
   $('satiScannerBody').innerHTML=rows.map(x=>x.a?'<tr><td>'+NAMES[x.sym]+'<small> · '+x.tf+'</small></td><td>'+fmt(x.a.last,6)+'</td><td class="'+(x.a.signal==='BUY'?'sati-up':x.a.signal==='SELL'?'sati-down':'sati-warn')+'">'+x.a.signal+'</td><td>'+x.a.bull+'/5 ↑ · '+x.a.bear+'/5 ↓</td><td>'+fmt(x.a.rsi,1)+'</td><td>'+fmtTime(x.a.bar)+'</td></tr>':'<tr><td>'+NAMES[x.sym]+'</td><td colspan="5" class="sati-warn">'+esc(x.error)+'</td></tr>').join('');$('satiScannerStatus').textContent='اكتمل مسح الذهب (1h) والعملات الرقمية (15m) '+new Date().toLocaleTimeString()+' · التنبيه عند تغير إشارة آخر شمعة مغلقة فقط.';
  }finally{scanning=false}}
@@ -10811,11 +10888,12 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   $('satiBalanceInput').addEventListener('change',()=>{const n=+$('satiBalanceInput').value;if(n>=10){account.balance=n;write(KEYS.account,account);renderAccount()}});
   document.addEventListener('keydown',e=>{if(e.key==='Escape')closePanel()});
  }
- function boot(){account=read(KEYS.account,{balance:10000,initial:10000});journal=read(KEYS.journal,[]);trades=read(KEYS.trades,[]);$('satiBalanceInput').value=account.balance||10000;bind();renderAccount();renderExternalIntel();syncChartLevels();window.__SATI_REFRESH_CHART_FLOW__=refreshChartOrderFlow;refreshChartOrderFlow().catch(()=>{});if(orderFlowTimer)clearInterval(orderFlowTimer);orderFlowTimer=setInterval(()=>refreshChartOrderFlow().catch(()=>{}),30000);monitorTimer=setInterval(()=>monitorPaperTrades().catch(()=>{}),15000);setTop('جاهز للاتصال',true)}
+ function boot(){account=read(KEYS.account,{balance:10000,initial:10000});journal=read(KEYS.journal,[]);trades=read(KEYS.trades,[]);$('satiBalanceInput').value=account.balance||10000;bind();renderAccount();renderExternalIntel();syncChartLevels();window.__SATI_REFRESH_CHART_FLOW__=refreshChartOrderFlow;refreshChartOrderFlow().catch(()=>{});if(orderFlowTimer)clearInterval(orderFlowTimer);orderFlowTimer=setInterval(()=>refreshChartOrderFlow().catch(()=>{}),30000);if(monitorTimer)clearInterval(monitorTimer);monitorTimer=setInterval(()=>monitorPaperTrades().catch(()=>{}),15000);if(quoteMonitorTimer)clearInterval(quoteMonitorTimer);quoteMonitorTimer=setInterval(()=>monitorPaperQuotes().catch(()=>{}),5000);setTop('جاهز للاتصال',true)}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
  window.__SATI_TERMINAL__={refreshAll,runMTF,runLiquidity,runBacktest,scanMarkets,runRadar,getBars,currentSym,currentTf,NAMES};
 })();
 </script>
+<script src="/sati-paper-accounting.js" defer></script>
 <script src="/sati-strategy-engine.js" defer></script>
 
 <script src="/stream-hub.js" defer></script>
