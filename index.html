@@ -5077,11 +5077,12 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       const quote = d && d.data;
       const p = +(quote && quote.price);
       if (!d || !d.ok || !Number.isFinite(p) || p <= 0) throw new Error('Live XAUUSD spot quote unavailable');
-      const sourceTime = Number(quote.timestamp);
+      const rawSourceTime = Number(quote.timestamp);
+      const sourceTime = rawSourceTime > 1e12 ? rawSourceTime / 1000 : rawSourceTime;
       const parsedTime = quote.fetchedAt ? Date.parse(quote.fetchedAt) : NaN;
       this.lastGoldQuoteTimestamp = Number.isFinite(sourceTime) && sourceTime > 0
-        ? sourceTime
-        : Number.isFinite(parsedTime) ? Math.floor(parsedTime / 1000) : Math.floor(Date.now() / 1000);
+        ? Math.floor(sourceTime)
+        : Number.isFinite(parsedTime) ? Math.floor(parsedTime / 1000) : null;
       this.srcName.xau = quote.source || 'Gold API XAU/USD spot';
       return p;
     },
@@ -10764,16 +10765,24 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   }finally{autoTradeBusy=false}
  }
  async function readPaperQuote(sym){
-   const l=live();if(!l||typeof l.fetchPrice!=='function')throw new Error('مصدر السعر غير جاهز');
+   const l=live();
+   if(!l||typeof l.fetchPrice!=='function')throw new Error('مصدر السعر غير جاهز');
+   const assertFreshGoldQuote=()=>{
+    if(sym!=='xau')return;
+    const helper=window.SatiPaperAccounting;
+    const stamp=Number(l.lastGoldQuoteTimestamp);
+    const fresh=Number.isFinite(stamp)&&stamp>0&&helper&&typeof helper.isFreshTimestamp==='function'&&helper.isFreshTimestamp(stamp*1000,now(),30000);
+    if(!fresh)throw new Error('توقيت سعر الذهب غير موثوق أو أقدم من 30 ثانية؛ تم منع الإغلاق الآلي حتى يصل تحديث حديث.');
+   };
    const tickAge=now()-(Number(l.lastTick)||0);
-   if(l.sym===sym&&Number.isFinite(+l.price)&&+l.price>0&&tickAge>=0&&tickAge<=8000)return +l.price;
+   if(l.sym===sym&&Number.isFinite(+l.price)&&+l.price>0&&tickAge>=0&&tickAge<=8000){
+    assertFreshGoldQuote();
+    return +l.price;
+   }
    let price=Number(await l.fetchPrice(sym));
    if(sym!=='xau'&&l.offset&&Number.isFinite(Number(l.offset[sym])))price+=Number(l.offset[sym]);
    if(!Number.isFinite(price)||price<=0)throw new Error('سعر السوق الحي غير صالح');
-   if(sym==='xau'){
-    const stamp=Number(l.lastGoldQuoteTimestamp);
-    if(Number.isFinite(stamp)&&stamp>0&&now()/1000-stamp>30)throw new Error('تحديث سعر الذهب متأخر؛ تم منع إغلاق الصفقة بسعر قديم');
-   }
+   assertFreshGoldQuote();
    return price;
   }
   function checkPaperQuoteExits(sym,price){
