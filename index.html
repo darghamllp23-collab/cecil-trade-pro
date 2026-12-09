@@ -10689,12 +10689,40 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   return result;
  }
  function renderRisk(){const side=lastAnalysis?.signal==='SELL'?'SELL':'BUY',p=getRiskPlan(side);$('satiRiskMetrics').innerHTML=[['الدخول المرجعي',fmt(p.entry,6)],['وقف الخسارة',fmt(p.stop,6)],['الهدف',fmt(p.target,6)],['حجم الصفقة',fmt(p.qty,6)+' '+lastAnalysisSym.toUpperCase()],['القيمة الاسمية',fmt(p.notional,2)+' USDT'],['المخاطرة الفعلية',fmt(p.actualRisk,2)+' USDT'],['نسبة العائد/المخاطرة',p.rr+'R'],['رصيد الحساب',fmt(p.balance,2)+' USDT']].map(x=>'<div class="sati-card"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('');$('satiRiskStatus').textContent='تم الحساب على إغلاق آخر شمعة. تم تقييد حجم الصفقة برصيد الحساب من دون رافعة.';return p}
- function addJournal(sym,type,detail){journal.unshift({id:now()+Math.random(),time:now(),sym,type,detail:String(detail||'')});journal=journal.slice(0,500);write(KEYS.journal,journal);renderAccount()}
- function openPaper(side){
+  function addJournal(sym,type,detail){journal.unshift({id:now()+Math.random(),time:now(),sym,type,detail:String(detail||'')});journal=journal.slice(0,500);const saved=write(KEYS.journal,journal);renderAccount();return saved;}
+  function openPaper(side){
+   if(!lastAnalysis||!lastBars)throw new Error('قم بتحديث تحليل الساطي أولاً');
+   const sym=lastAnalysisSym||currentSym();
+   if(!COINS.includes(sym))throw new Error('الأصل غير مدعوم في الحساب التجريبي');
+   if(trades.some(t=>t.sym===sym&&t.status==='OPEN'))throw new Error('لديك صفقة مفتوحة على هذا الأصل؛ أغلقها قبل فتح أخرى');
+   const p=getRiskPlan(side),t={id:now()+Math.random(),sym,side,entry:p.entry,qty:p.qty,stop:p.stop,target:p.target,riskMoney:p.actualRisk,openedAt:now(),entryBar:lastAnalysis.bar,tf:lastAnalysisTf||currentTf(),status:'OPEN',entryFee:p.notional*.001};
+   trades.unshift(t);
+   if(!write(KEYS.trades,trades)){trades.shift();throw new Error('تعذر حفظ الصفقة في ذاكرة المتصفح؛ لم يتم فتحها. أفرغ مساحة التخزين ثم أعد المحاولة.');}
+   const journalSaved=addJournal(sym,'فتح صفقة تجريبية',side+' @ '+fmt(p.entry,6)+' · الكمية '+fmt(p.qty,6));
+   if(journalSaved)toast('تم فتح صفقة تجريبية');else setTop('الصفقة مفتوحة ومحفوظة، لكن تعذر حفظ سجل العملية.',false);
+  }
   if(!lastAnalysis||!lastBars)throw new Error('قم بتحديث التحليل أولاً');const sym=lastAnalysisSym||currentSym();if(!COINS.includes(sym))throw new Error('الأصل غير مدعوم في الحساب التجريبي');if(trades.some(t=>t.sym===sym&&t.status==='OPEN'))throw new Error('لديك صفقة مفتوحة على هذا الأصل؛ أغلقها قبل فتح أخرى');
   const p=getRiskPlan(side),t={id:now()+Math.random(),sym,side,entry:p.entry,qty:p.qty,stop:p.stop,target:p.target,riskMoney:p.actualRisk,openedAt:now(),entryBar:lastAnalysis.bar,tf:lastAnalysisTf||currentTf(),status:'OPEN',entryFee:p.notional*.001};trades.unshift(t);write(KEYS.trades,trades);addJournal(sym,'فتح صفقة تجريبية',side+' @ '+fmt(p.entry,6)+' · الكمية '+fmt(p.qty,6));toast('تم فتح صفقة تجريبية');
  }
- function closePaper(id,price,reason){const t=trades.find(x=>x.id===id&&x.status==='OPEN');if(!t)return;const exit=+price;if(!(exit>0))throw new Error('سعر الإغلاق غير صالح');const gross=(t.side==='BUY'?exit-t.entry:t.entry-exit)*t.qty,exitFee=exit*t.qty*.001,net=gross-(t.entryFee||0)-exitFee;t.status='CLOSED';t.exit=exit;t.closedAt=now();t.reason=reason||'إغلاق يدوي';t.pnl=net;account.balance=(+account.balance||10000)+net;write(KEYS.account,account);write(KEYS.trades,trades);addJournal(t.sym,'إغلاق صفقة',t.side+' · '+t.reason+' · صافي '+fmt(net,2)+' USDT');renderAccount();}
+  function closePaper(id,price,reason){
+   const t=trades.find(x=>x.id===id&&x.status==='OPEN');if(!t)return;
+   const exit=+price;if(!(exit>0))throw new Error('سعر الإغلاق غير صالح');
+   const before=Object.assign({},t),balanceBefore=account.balance;
+   const gross=(t.side==='BUY'?exit-t.entry:t.entry-exit)*t.qty,exitFee=exit*t.qty*.001,net=gross-(t.entryFee||0)-exitFee;
+   t.status='CLOSED';t.exit=exit;t.closedAt=now();t.reason=reason||'إغلاق يدوي';t.pnl=net;
+   account.balance=(+account.balance||10000)+net;
+   const tradesSaved=write(KEYS.trades,trades),balanceSaved=tradesSaved&&write(KEYS.account,account);
+   if(!tradesSaved||!balanceSaved){
+    account.balance=balanceBefore;
+    Object.keys(t).forEach(k=>{if(!(k in before))delete t[k];});
+    Object.assign(t,before);
+    write(KEYS.trades,trades);write(KEYS.account,account);
+    throw new Error('تعذر حفظ إغلاق الصفقة ورصيد الحساب؛ أُعيدت الصفقة إلى حالة مفتوحة.');
+   }
+   const journalSaved=addJournal(t.sym,'إغلاق صفقة تجريبية',t.side+' · '+t.reason+' · صافي '+fmt(net,2)+' USDT');
+   if(!journalSaved)setTop('تم إغلاق الصفقة وحفظ الرصيد، لكن تعذر حفظ سجل العملية.',false);
+   renderAccount();
+  }
  async function checkPaperExits(sym,bars,tf){
   const active=trades.filter(t=>t.status==='OPEN'&&t.sym===sym);if(!active.length)return;
   for(const t of active){const later=bars.filter(b=>b.t>Math.floor(t.entryBar));for(const b of later){let exit=null,why='';if(t.side==='BUY'){const hitS=b.l<=t.stop,hitT=b.h>=t.target;if(hitS){exit=t.stop;why=hitT?'وقف وهدف في نفس الشمعة — احتساب الوقف أولاً':'وقف الخسارة'}else if(hitT){exit=t.target;why='تحقق الهدف'}}else{const hitS=b.h>=t.stop,hitT=b.l<=t.target;if(hitS){exit=t.stop;why=hitT?'وقف وهدف في نفس الشمعة — احتساب الوقف أولاً':'وقف الخسارة'}else if(hitT){exit=t.target;why='تحقق الهدف'}}if(exit){closePaper(t.id,exit,why);break}}}
@@ -10732,10 +10760,33 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    openPaper(a.signal);$('satiAutoTradeStatus').textContent='توافق 1h و4h واليومي. فتح الساطي صفقة '+a.signal+' تجريبية على '+sym.toUpperCase()+'.';
   }finally{autoTradeBusy=false}
  }
- async function monitorPaperTrades(){
+ async function readPaperQuote(sym){
+   const l=live();if(!l||typeof l.fetchPrice!=='function')throw new Error('مصدر السعر غير جاهز');
+   const tickAge=now()-(Number(l.lastTick)||0);
+   if(l.sym===sym&&Number.isFinite(+l.price)&&+l.price>0&&tickAge>=0&&tickAge<=8000)return +l.price;
+   const price=Number(await l.fetchPrice(sym));
+   if(!Number.isFinite(price)||price<=0)throw new Error('سعر السوق الحي غير صالح');
+   if(sym==='xau'){
+    const stamp=Number(l.lastGoldQuoteTimestamp);
+    if(Number.isFinite(stamp)&&stamp>0&&now()/1000-stamp>30)throw new Error('تحديث سعر الذهب متأخر؛ تم منع إغلاق الصفقة بسعر قديم');
+   }
+   return price;
+  }
+  function checkPaperQuoteExits(sym,price){
+   const helper=window.SatiPaperAccounting;
+   for(const t of trades.filter(x=>x.status==='OPEN'&&x.sym===sym)){
+    const trigger=helper&&typeof helper.quoteExit==='function'?helper.quoteExit(t,price):null;
+    if(trigger)closePaper(t.id,trigger.price,trigger.reason);
+   }
+  }
+  async function monitorPaperTrades(){
   const open=trades.filter(t=>t.status==='OPEN');if(!open.length)return;
   const groups=[...new Map(open.map(t=>[t.sym+'|'+t.tf,{sym:t.sym,tf:t.tf}])).values()];
-  for(const g of groups){try{const bars=await getBars(g.sym,g.tf,true);await checkPaperExits(g.sym,bars,g.tf)}catch(e){const s=$('satiAutoTradeStatus');if(s)s.textContent='مراقبة '+g.sym.toUpperCase()+': '+e.message}}
+  for(const g of groups){
+   try{const quote=await readPaperQuote(g.sym);checkPaperQuoteExits(g.sym,quote);}catch(e){/* quote failure leaves historical-candle protection active */}
+   if(!trades.some(t=>t.status==='OPEN'&&t.sym===g.sym))continue;
+   try{const bars=await getBars(g.sym,g.tf,true);await checkPaperExits(g.sym,bars,g.tf)}catch(e){const s=$('satiAutoTradeStatus');if(s)s.textContent='مراقبة '+g.sym.toUpperCase()+': '+e.message}
+  }
   renderAccount();
  }
 

@@ -22,3 +22,15 @@ test('returns no win rate or profit factor for break-even-only samples',()=>{
 test('classifies net P&L after costs',()=>{
  assert.equal(accounting.classify(-0.10),'LOSS');assert.equal(accounting.classify(0.10),'WIN');
 });
+
+test('detects live stop and target triggers for both directions',()=>{
+ assert.deepEqual(accounting.quoteExit({side:'BUY',stop:95,target:110},94),{price:95,reason:'وقف الخسارة (سعر حي)'});
+ assert.deepEqual(accounting.quoteExit({side:'BUY',stop:95,target:110},111),{price:110,reason:'تحقق الهدف (سعر حي)'});
+ assert.deepEqual(accounting.quoteExit({side:'SELL',stop:105,target:90},106),{price:105,reason:'وقف الخسارة (سعر حي)'});
+ assert.deepEqual(accounting.quoteExit({side:'SELL',stop:105,target:90},89),{price:90,reason:'تحقق الهدف (سعر حي)'});
+});
+test('does not trigger live exits when price remains between stop and target',()=>{
+ assert.equal(accounting.quoteExit({side:'BUY',stop:95,target:110},100),null);
+ assert.equal(accounting.quoteExit({side:'SELL',stop:105,target:90},100),null);
+ assert.equal(accounting.quoteExit({side:'BUY',stop:95,target:110},Number.NaN),null);
+});

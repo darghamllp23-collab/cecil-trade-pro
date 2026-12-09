@@ -28,5 +28,18 @@
   result.profitFactor=result.grossLoss>0?result.grossWin/result.grossLoss:(result.grossWin>0?Infinity:null);
   return result;
  }
- return Object.freeze({EPSILON,classify,summarize});
+
+ function quoteExit(trade, price) {
+  const current=Number(price),stop=Number(trade&&trade.stop),target=Number(trade&&trade.target);
+  if(!Number.isFinite(current)||current<=0||!Number.isFinite(stop)||stop<=0||!Number.isFinite(target)||target<=0)return null;
+  if(trade.side==='BUY'){
+   if(current<=stop)return {price:stop,reason:'وقف الخسارة (سعر حي)'};
+   if(current>=target)return {price:target,reason:'تحقق الهدف (سعر حي)'};
+  }else if(trade.side==='SELL'){
+   if(current>=stop)return {price:stop,reason:'وقف الخسارة (سعر حي)'};
+   if(current<=target)return {price:target,reason:'تحقق الهدف (سعر حي)'};
+  }
+  return null;
+ }
+ return Object.freeze({EPSILON,classify,summarize,quoteExit});
 });
