@@ -41,5 +41,11 @@
   }
   return null;
  }
- return Object.freeze({EPSILON,classify,summarize,quoteExit});
+ function isFreshTimestamp(timestamp, nowMs=Date.now(), maxAgeMs=90000) {
+  const observedAt=Number(timestamp),currentAt=Number(nowMs),maxAge=Number(maxAgeMs);
+  if(!Number.isFinite(observedAt)||observedAt<=0||!Number.isFinite(currentAt)||!Number.isFinite(maxAge)||maxAge<0)return false;
+  const age=currentAt-observedAt;
+  return age>=-5000&&age<=maxAge;
+ }
+ return Object.freeze({EPSILON,classify,summarize,quoteExit,isFreshTimestamp});
 });
