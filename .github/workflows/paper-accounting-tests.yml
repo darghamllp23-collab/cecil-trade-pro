@@ -1,0 +1,28 @@
+name: Cecil Trade Pro — stability tests
+
+on:
+  push:
+    branches:
+      - main
+      - fix/stability-paper-accounting-20261209
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cecil-trade-pro-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  paper-accounting:
+    name: Paper-trade accounting
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Run accounting and live-exit tests
+        run: node --test tests/*.test.cjs
