@@ -5045,8 +5045,15 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
       const d = await jget('/api/market?action=gold&interval=' + encodeURIComponent(tf), 15000);
       if (!d || !d.ok || !d.data || !Array.isArray(d.data.ohlc)) throw new Error(d && d.error || 'Gold API candles unavailable');
       if (!['aligned','current_bar_updated'].includes(d.data.alignment && d.data.alignment.status) || !d.data.candles || d.data.candles.status !== 'ok') throw new Error('XAUUSD ' + tf + ' candles are stale; refusing to draw old bars as live data.');
-      const rows = d.data.ohlc.map(k => ({ t: Math.floor(Date.parse(k.time) / 1000), o: +k.open, h: +k.high, l: +k.low, c: +k.close, v: 0 }))
-        .filter(k => Number.isFinite(k.t) && [k.o,k.h,k.l,k.c].every(Number.isFinite) && k.l > 0 && k.h >= k.l)
+      // Provider timestamps can be offset inside the candle (for example 02:39:04 for a 1h bar).
+      // Normalize each XAUUSD bar to its timeframe boundary so live WebSocket ticks
+      // fall into the active candle instead of being rejected as late trades.
+      const intervalSeconds = TF_SEC[tf] || 3600;
+      const rows = d.data.ohlc.map(k => {
+        const stamp = Date.parse(k.time);
+        return { t: Number.isFinite(stamp) ? Math.floor(stamp / 1000 / intervalSeconds) * intervalSeconds : NaN,
+          o: +k.open, h: +k.high, l: +k.low, c: +k.close, v: 0 };
+      }).filter(k => Number.isFinite(k.t) && [k.o,k.h,k.l,k.c].every(Number.isFinite) && k.l > 0 && k.h >= k.l)
         .sort((a,b) => a.t-b.t);
       if (rows.length < Math.min(tf === '1m' ? 10 : 30, limit)) throw new Error('Gold API returned too few valid XAUUSD candles: ' + rows.length);
       return rows.slice(-limit);
