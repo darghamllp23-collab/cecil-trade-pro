@@ -34,3 +34,12 @@ test('does not trigger live exits when price remains between stop and target',()
  assert.equal(accounting.quoteExit({side:'SELL',stop:105,target:90},100),null);
  assert.equal(accounting.quoteExit({side:'BUY',stop:95,target:110},Number.NaN),null);
 });
+
+test('validates timestamp freshness independently of response receipt time',()=>{
+ assert.equal(accounting.isFreshTimestamp(100000,190000,90000),true);
+ assert.equal(accounting.isFreshTimestamp(100000,190001,90000),false);
+ assert.equal(accounting.isFreshTimestamp(105000,100000,90000),true);
+ assert.equal(accounting.isFreshTimestamp(105001,100000,90000),false);
+ assert.equal(accounting.isFreshTimestamp(0,100000,90000),false);
+ assert.equal(accounting.isFreshTimestamp(Number.NaN,100000,90000),false);
+});
