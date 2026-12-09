@@ -895,6 +895,16 @@ body.light .auto-sel select,body.light .auto-chk{background:#fff;border-color:rg
     <button class="symbtn" data-sym="eth" role="tab" title="شارت الإيثيريوم ETHUSDT">◆ ETH</button>
     <button class="symbtn" data-sym="bnb" role="tab" title="شارت باينانس BNBUSDT">◈ BNB</button>
     <button class="symbtn" data-sym="sol" role="tab" title="شارت سولانا SOLUSDT">◎ SOL</button>
+    <button class="symbtn" data-sym="xrp" role="tab" title="شارت ريبل XRPUSDT">✕ XRP</button>
+    <button class="symbtn" data-sym="ada" role="tab" title="شارت كاردانو ADAUSDT">A ADA</button>
+    <button class="symbtn" data-sym="doge" role="tab" title="شارت دوجكوين DOGEUSDT">Ð DOGE</button>
+    <button class="symbtn" data-sym="link" role="tab" title="شارت تشين لينك LINKUSDT">⬡ LINK</button>
+    <button class="symbtn" data-sym="avax" role="tab" title="شارت أفالانش AVAXUSDT">▲ AVAX</button>
+    <button class="symbtn" data-sym="ltc" role="tab" title="شارت لايتكوين LTCUSDT">Ł LTC</button>
+    <button class="symbtn" data-sym="dot" role="tab" title="شارت بولكادوت DOTUSDT">● DOT</button>
+    <button class="symbtn" data-sym="trx" role="tab" title="شارت ترون TRXUSDT">T TRX</button>
+    <button class="symbtn" data-sym="sui" role="tab" title="شارت سوي SUIUSDT">S SUI</button>
+    <button class="symbtn" data-sym="near" role="tab" title="شارت نير NEARUSDT">N NEAR</button>
   </div>
 
   <div style="display:flex;justify-content:flex-end;gap:8px;padding:6px 10px 10px"><a href="/markets.html" class="tbtn" style="text-decoration:none;border:1px solid rgba(230,182,83,.45);border-radius:9px;padding:7px 11px;color:#e6b653;font-size:12px">▦ جميع الأسواق · ULTIMATE</a></div>
@@ -1228,10 +1238,10 @@ body.light .auto-sel select,body.light .auto-chk{background:#fff;border-color:rg
 
         <div class="sec-title">فتح صفقة</div>
         <div class="calc-grid">
-          <label>الحجم (وحدات)<input id="dSize" type="number" inputmode="decimal" value="1" min="0.01" step="0.01"></label>
+          <label>الحجم (وحدات)<input id="dSize" type="number" inputmode="decimal" value="1" min="0.00000001" step="any"></label>
           <label>الرافعة (1:x)<input id="dLev" type="number" inputmode="numeric" value="100" min="1" step="1"></label>
-          <label>وقف الخسارة (اختياري)<input id="dSl" type="number" inputmode="decimal" placeholder="—" step="0.01"></label>
-          <label>الهدف (اختياري)<input id="dTp" type="number" inputmode="decimal" placeholder="—" step="0.01"></label>
+          <label>وقف الخسارة (اختياري)<input id="dSl" type="number" inputmode="decimal" placeholder="—" step="any"></label>
+          <label>الهدف (اختياري)<input id="dTp" type="number" inputmode="decimal" placeholder="—" step="any"></label>
         </div>
         <div class="demo-btns">
           <button class="d-buy" id="dBuy">شراء ▲</button>
@@ -7306,9 +7316,24 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
   const $ = s => document.querySelector(s);
   const $$ = s => Array.from(document.querySelectorAll(s));
 
+  // All symbols supported by the terminal's live market engine.
+  // These display rules do not rewrite or migrate any existing account records.
   const SYM_META = {
-    xau: { en: 'XAUUSD', dec: 2, unit: 'أونصة' },
-    btc: { en: 'BTCUSD', dec: 2, unit: 'BTC' }
+    xau:  { en: 'XAUUSD',  dec: 2, unit: 'أونصة' },
+    btc:  { en: 'BTCUSDT', dec: 2, unit: 'BTC' },
+    eth:  { en: 'ETHUSDT', dec: 2, unit: 'ETH' },
+    bnb:  { en: 'BNBUSDT', dec: 2, unit: 'BNB' },
+    sol:  { en: 'SOLUSDT', dec: 3, unit: 'SOL' },
+    xrp:  { en: 'XRPUSDT', dec: 4, unit: 'XRP' },
+    ada:  { en: 'ADAUSDT', dec: 4, unit: 'ADA' },
+    doge: { en: 'DOGEUSDT',dec: 5, unit: 'DOGE' },
+    link: { en: 'LINKUSDT',dec: 3, unit: 'LINK' },
+    avax: { en: 'AVAXUSDT',dec: 3, unit: 'AVAX' },
+    ltc:  { en: 'LTCUSDT', dec: 2, unit: 'LTC' },
+    dot:  { en: 'DOTUSDT', dec: 4, unit: 'DOT' },
+    trx:  { en: 'TRXUSDT', dec: 5, unit: 'TRX' },
+    sui:  { en: 'SUIUSDT', dec: 4, unit: 'SUI' },
+    near: { en: 'NEARUSDT',dec: 3, unit: 'NEAR' }
   };
 
   function num(v, d) { return isFinite(v) ? v : d; }
@@ -7325,8 +7350,12 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
     if (Object.is(v, -0)) v = 0;
     return '\u2066' + (v > 0 ? '+' : v < 0 ? '−' : '') + '$' + Math.abs(v).toFixed(2) + '\u2069';
   }
-  /* حجم العقد: 1 لوت ذهب = 100 أونصة، 1 لوت بتكوين = 1 BTC */
-  const CONTRACT = { xau: 100, btc: 1 };
+  /* الحساب الورقي: عقد الذهب 100 أونصة؛ عقد كل أصل رقمي وحدة واحدة من العملة الأساسية. */
+  const CONTRACT = {
+    xau: 100, btc: 1, eth: 1, bnb: 1, sol: 1,
+    xrp: 1, ada: 1, doge: 1, link: 1, avax: 1,
+    ltc: 1, dot: 1, trx: 1, sui: 1, near: 1
+  };
   function lotOf(sym, units) { return units / (CONTRACT[sym] || 1); }
   function fmtLot(sym, units) {
     const l = lotOf(sym, units);
@@ -8876,7 +8905,23 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
 (function () {
   'use strict';
   const $ = s => document.querySelector(s);
-  const MAP = { xau: 'OANDA:XAUUSD', btc: 'BITSTAMP:BTCUSD' };
+  const MAP = {
+    xau: 'OANDA:XAUUSD',
+    btc: 'BITSTAMP:BTCUSD',
+    eth: 'BINANCE:ETHUSDT',
+    bnb: 'BINANCE:BNBUSDT',
+    sol: 'BINANCE:SOLUSDT',
+    xrp: 'BINANCE:XRPUSDT',
+    ada: 'BINANCE:ADAUSDT',
+    doge: 'BINANCE:DOGEUSDT',
+    link: 'BINANCE:LINKUSDT',
+    avax: 'BINANCE:AVAXUSDT',
+    ltc: 'BINANCE:LTCUSDT',
+    dot: 'BINANCE:DOTUSDT',
+    trx: 'BINANCE:TRXUSDT',
+    sui: 'BINANCE:SUIUSDT',
+    near: 'BINANCE:NEARUSDT'
+  };
 
   const st = document.createElement('style');
   st.textContent =
