@@ -491,4 +491,119 @@
       };
     }
   };
+
+  // Sati orbital identity: self-contained visual layer; trading logic and market feeds stay untouched.
+  function mountSatiOrbit() {
+    const byId = id => document.getElementById(id);
+    const dockButton = byId('satiOpen');
+    const aiPane = document.querySelector('#satiContent [data-pane="ai"]');
+    const headerMark = document.querySelector('#satiHead > span');
+    if (!dockButton || !aiPane || byId('satiOrbitHero')) return;
+
+    const style = document.createElement('style');
+    style.id = 'satiOrbitStyles';
+    style.textContent = [
+      '#satiOpen{display:flex;align-items:center;gap:10px;min-height:56px;min-width:184px;text-align:right}',
+      '.sati-dock-mark{position:relative;display:block;flex:0 0 34px;width:34px;height:34px;overflow:visible}',
+      '.sati-dock-moon{position:absolute;inset:6px;border-radius:50%;background:radial-gradient(circle at 30% 28%,#fff4ca 0 8%,transparent 9%),radial-gradient(circle at 68% 64%,#596e83 0 10%,transparent 11%),radial-gradient(circle at 38% 72%,#788b9e 0 7%,transparent 8%),radial-gradient(circle at 35% 30%,#f4e5c0 0,#a9bac7 42%,#536b80 72%,#172a3a 100%);box-shadow:0 0 10px #a5dff5aa,0 0 20px #6ecde855}',
+      '.sati-dock-planet{position:absolute;right:0;top:2px;width:7px;height:7px;border-radius:50%;background:#73e6da;box-shadow:0 0 9px #73e6da}',
+      '.sati-dock-wave{position:absolute;inset:0;border:1px solid #8ce9e6;border-radius:50%;animation:satiDockPulse 2.8s ease-out infinite}',
+      '@keyframes satiDockPulse{0%{transform:scale(.58);opacity:.85}100%{transform:scale(1.55);opacity:0}}',
+      '.sati-dock-label{white-space:nowrap}',
+      '.sati-head-mark{position:relative!important;display:inline-grid!important;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f5e8c9,#6c8297 65%,#142637);box-shadow:0 0 15px #64d8d477;font-size:0!important}',
+      '.sati-head-mark:before{content:"";position:absolute;inset:-5px;border:1px solid #6bd9d588;border-radius:50%;animation:satiDockPulse 3s ease-out infinite}',
+      '.sati-head-mark:after{content:"";position:absolute;right:-3px;top:1px;width:7px;height:7px;border-radius:50%;background:#79e3d8;box-shadow:0 0 8px #79e3d8}',
+      '.sati-orbit-hero{position:relative;display:grid;grid-template-columns:minmax(220px,.95fr) minmax(0,1.05fr);align-items:center;gap:12px;min-height:204px;margin:0 0 13px;padding:12px 15px;overflow:hidden;border:1px solid #284b5b;border-radius:16px;background:radial-gradient(ellipse at 28% 45%,#12323d 0,transparent 50%),radial-gradient(ellipse at 80% 12%,#24334b 0,transparent 42%),linear-gradient(130deg,#0b1723,#101d2b 58%,#0a1822);box-shadow:inset 0 0 34px #40a4b00c}',
+      '.sati-orbit-hero:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.34;background-image:radial-gradient(#b9e9f2 1px,transparent 1px),radial-gradient(#80cad8 1px,transparent 1px);background-size:43px 39px,71px 61px;background-position:8px 11px,29px 23px}',
+      '.sati-orbit-visual{position:relative;height:180px;min-width:0;display:grid;place-items:center;overflow:hidden;direction:ltr}',
+      '.sati-orbit-track{position:absolute;left:50%;top:50%;border:1px solid #7bcbd044;border-radius:50%;transform:translate(-50%,-50%) rotate(0deg);animation:satiOrbitSpin 26s linear infinite}',
+      '.sati-orbit-track.outer{width:min(100%,278px);height:142px;animation-duration:34s}',
+      '.sati-orbit-track.middle{width:min(78%,216px);height:108px;border-color:#d4b46b55;animation-duration:23s;animation-direction:reverse}',
+      '.sati-orbit-track.inner{width:min(55%,150px);height:76px;border-color:#75d9d355;animation-duration:15s}',
+      '@keyframes satiOrbitSpin{from{transform:translate(-50%,-50%) rotate(0deg)}to{transform:translate(-50%,-50%) rotate(360deg)}}',
+      '.sati-orbit-planet{position:absolute;left:50%;top:-6px;display:block;width:13px;height:13px;border-radius:50%;transform:translateX(-50%);background:radial-gradient(circle at 32% 27%,#fff 0 9%,#a7f5ef 15%,#28a9b3 70%,#174a61 100%);box-shadow:0 0 11px #67e8dfaa,0 0 20px #42c4d655}',
+      '.sati-orbit-planet:after{content:"";position:absolute;inset:-5px;border:1px solid currentColor;border-radius:50%;color:#79e5df;animation:satiPlanetWave 2.5s ease-out infinite}',
+      '.middle .sati-orbit-planet{width:11px;height:11px;background:radial-gradient(circle at 30% 25%,#fff8d7,#e5b95f 48%,#855b2d);box-shadow:0 0 12px #e5b95f99}',
+      '.middle .sati-orbit-planet:after{color:#e5bd70;animation-delay:.8s}',
+      '.inner .sati-orbit-planet{width:9px;height:9px;background:radial-gradient(circle at 30% 25%,#fff,#a9a9ff 42%,#6960bd);box-shadow:0 0 12px #9a9cffaa}',
+      '.inner .sati-orbit-planet:after{color:#aaa9ff;animation-delay:1.5s}',
+      '@keyframes satiPlanetWave{0%{transform:scale(.5);opacity:.9}100%{transform:scale(2.7);opacity:0}}',
+      '.sati-orbit-core{position:relative;z-index:2;width:74px;height:74px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 32% 26%,#fff9df 0 2%,transparent 3%),radial-gradient(circle at 68% 58%,#53687e 0 8%,transparent 9%),radial-gradient(circle at 34% 68%,#6d8194 0 6%,transparent 7%),radial-gradient(circle at 64% 28%,#d8e1e8 0 5%,transparent 6%),radial-gradient(circle at 37% 30%,#f6e9cb 0,#c6d2d9 29%,#91a5b7 52%,#52687e 75%,#1c2e43 100%);box-shadow:0 0 0 5px #86d7d51c,0 0 26px #94e3e2aa,0 0 54px #6bd5d655,inset -8px -10px 18px #14263988}',
+      '.sati-orbit-core:before,.sati-orbit-core:after{content:"";position:absolute;inset:-12px;border:1px solid #78d9dc66;border-radius:50%;animation:satiCoreWave 3.2s ease-out infinite}',
+      '.sati-orbit-core:after{animation-delay:1.6s;border-color:#d9b56c66}',
+      '@keyframes satiCoreWave{0%{transform:scale(.72);opacity:.9}100%{transform:scale(1.8);opacity:0}}',
+      '.sati-orbit-core-label{position:relative;z-index:3;color:#142435;font-size:12px;font-weight:900;text-shadow:0 1px 2px #fff9;letter-spacing:.2px}',
+      '.sati-orbit-copy{position:relative;z-index:2;min-width:0;direction:rtl}',
+      '.sati-orbit-eyebrow{display:inline-flex;align-items:center;gap:6px;color:#76dcd5;font-size:10px;font-weight:800;letter-spacing:.5px}',
+      '.sati-orbit-eyebrow:before{content:"";width:6px;height:6px;border-radius:50%;background:#78e5d9;box-shadow:0 0 8px #78e5d9}',
+      '.sati-orbit-title{display:block;margin-top:8px;color:#f0f7fa;font-size:20px;font-weight:900;line-height:1.25}',
+      '.sati-orbit-desc{margin-top:6px;color:#a7bdc8;font-size:11px;line-height:1.8}',
+      '.sati-orbit-status{display:inline-block;margin-top:9px;padding:5px 9px;border:1px solid #38616a;border-radius:30px;background:#102b35;color:#b9e8e5;font-size:10px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.sati-orbit-hero[data-state="active"] .sati-orbit-status{border-color:#2d8068;background:#103429;color:#92e3be}',
+      '.sati-orbit-hero[data-state="error"] .sati-orbit-status{border-color:#874653;background:#3a2028;color:#ffafb5}',
+      '.sati-orbit-tags{position:relative;z-index:2;grid-column:1/-1;display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:-2px}',
+      '.sati-orbit-tags span{display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border:1px solid #294754;border-radius:20px;background:#0c202b;color:#b4c9d1;font-size:9px;white-space:nowrap}',
+      '.sati-orbit-tags i{display:inline-block;width:5px;height:5px;border-radius:50%;background:#6bd8d1;box-shadow:0 0 6px #6bd8d1}',
+      '@media(max-width:700px){.sati-orbit-hero{grid-template-columns:1fr;gap:2px;padding:8px 9px;min-height:0}.sati-orbit-visual{height:156px}.sati-orbit-track.outer{width:min(90%,270px);height:128px}.sati-orbit-copy{text-align:center;padding:0 4px 4px}.sati-orbit-title{font-size:17px;margin-top:4px}.sati-orbit-desc{margin-top:3px}.sati-orbit-status{margin-top:6px}.sati-orbit-tags{margin-top:7px;gap:5px}.sati-orbit-tags span{font-size:9px;padding:5px 7px}}',
+      '@media(prefers-reduced-motion:reduce){.sati-dock-wave,.sati-head-mark:before,.sati-orbit-track,.sati-orbit-planet:after,.sati-orbit-core:before,.sati-orbit-core:after{animation:none!important}}'
+    ].join('\n');
+    document.head.appendChild(style);
+
+    dockButton.innerHTML =
+      '<span class="sati-dock-mark" aria-hidden="true"><span class="sati-dock-moon"></span><span class="sati-dock-planet"></span><span class="sati-dock-wave"></span></span>' +
+      '<span class="sati-dock-label">مركز الساطي الذكي</span>';
+
+    if (headerMark) {
+      headerMark.className = 'sati-head-mark';
+      headerMark.removeAttribute('style');
+      headerMark.setAttribute('aria-hidden', 'true');
+      headerMark.textContent = '';
+    }
+
+    aiPane.insertAdjacentHTML('afterbegin',
+      '<section id="satiOrbitHero" class="sati-orbit-hero" data-state="idle" aria-label="الهوية المدارية للساطي">' +
+        '<div class="sati-orbit-visual" aria-hidden="true">' +
+          '<div class="sati-orbit-track outer"><span class="sati-orbit-planet"></span></div>' +
+          '<div class="sati-orbit-track middle"><span class="sati-orbit-planet"></span></div>' +
+          '<div class="sati-orbit-track inner"><span class="sati-orbit-planet"></span></div>' +
+          '<div class="sati-orbit-core"><span class="sati-orbit-core-label">الساطي</span></div>' +
+        '</div>' +
+        '<div class="sati-orbit-copy">' +
+          '<span class="sati-orbit-eyebrow">CECIL · ORBITAL AI</span>' +
+          '<strong class="sati-orbit-title">نواة الساطي المدارية</strong>' +
+          '<div class="sati-orbit-desc">قمر التحليل في المركز، والكواكب حوله تمثل أنظمة الاتجاه والسيولة وتدفق الأوامر وتوافق الفريمات. كل كوكب يرسل نبضات مرئية.</div>' +
+          '<span id="satiOrbitStatus" class="sati-orbit-status">بانتظار بيانات التحليل</span>' +
+        '</div>' +
+        '<div class="sati-orbit-tags" aria-label="أنظمة التحليل">' +
+          '<span><i></i>الاتجاه</span><span><i></i>السيولة</span><span><i></i>تدفق الأوامر</span><span><i></i>الفريمات</span><span><i></i>المخاطر</span>' +
+        '</div>' +
+      '</section>'
+    );
+
+    const hero = byId('satiOrbitHero');
+    const visualStatus = byId('satiOrbitStatus');
+    const topStatus = byId('satiTopStatus');
+    const syncStatus = () => {
+      const label = topStatus && topStatus.textContent.trim()
+        ? topStatus.textContent.trim()
+        : 'بانتظار بيانات التحليل';
+      visualStatus.textContent = label;
+      if (/تعذر|فشل|خطأ|غير متاح/i.test(label)) hero.dataset.state = 'error';
+      else if (/جاهز|متصل|تم|تحديث|نشط/i.test(label)) hero.dataset.state = 'active';
+      else hero.dataset.state = 'idle';
+    };
+    syncStatus();
+    if (topStatus && window.MutationObserver) {
+      const observer = new MutationObserver(syncStatus);
+      observer.observe(topStatus, { childList: true, subtree: true, characterData: true, attributes: true });
+    }
+    window.__CECIL_SATI_ORBIT__ = { refreshStatus: syncStatus };
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mountSatiOrbit, { once: true });
+  } else {
+    mountSatiOrbit();
+  }
+
 })();
