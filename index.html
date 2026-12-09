@@ -2942,7 +2942,7 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
 
       // Order-book heat bands: a snapshot of resting liquidity, never represented as executed volume.
       const fresh=this.replayTo==null&&flow&&flow.sym===state.sym&&flow.tf===state.tf&&(Date.now()-flow.at)<90000;
-      if(fresh&&Array.isArray(flow.bidWalls)&&Array.isArray(flow.askWalls)){
+      if(fresh&&flow.bookOk===true&&Array.isArray(flow.bidWalls)&&Array.isArray(flow.askWalls)){
         const walls=[...flow.bidWalls.slice(0,5).map(w=>({...w,side:'BID',color:'#34d399'})),...flow.askWalls.slice(0,5).map(w=>({...w,side:'ASK',color:'#fb7185'}))];
         const maxUsd=Math.max(1,...walls.map(w=>w.usd||0));
         for(const w of walls){const y=this.y(w.price);if(y<L.plotT||y>L.mainB)continue;const strength=Math.max(.08,Math.min(.32,(w.usd||0)/maxUsd*.32)),x=L.plotR- Math.max(35,visibleW*.42);
@@ -10589,12 +10589,13 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    const book=results[0].status==='fulfilled'?results[0].value:null,tape=results[1].status==='fulfilled'?results[1].value:null;
    const walls=rows=>Array.isArray(rows)?rows.map(x=>({price:+x[0],qty:+x[1],usd:(+x[0])*(+x[1])})).filter(x=>Number.isFinite(x.price)&&Number.isFinite(x.usd)&&x.price>0&&x.usd>0).sort((a,b)=>b.usd-a.usd).slice(0,8):[];
    const bidWalls=book?walls(book.bids):[],askWalls=book?walls(book.asks):[];
-   let buyUsd=0,sellUsd=0,buyCount=0,sellCount=0;
+    let buyUsd=0,sellUsd=0,buyCount=0,sellCount=0,latestTapeAt=0;
    const footprint=Array.from({length:window.__chart?.candles?.length||0},()=>({buy:0,sell:0,count:0}));
    const bars=window.__chart?.candles||[];
    if(Array.isArray(tape))for(const x of tape){
     const value=(+x.p)*(+x.q),rawStamp=+(x.T??x.E??x.time),stamp=rawStamp>1e12?rawStamp/1000:rawStamp;
-    if(!(value>0&&Number.isFinite(value)))continue;
+     if(!(value>0&&Number.isFinite(value)))continue;
+     if(Number.isFinite(stamp)&&stamp>0)latestTapeAt=Math.max(latestTapeAt,stamp*1000);
     const buyerInitiated=x.m!==true;
     if(buyerInitiated){buyUsd+=value;buyCount++}else{sellUsd+=value;sellCount++}
     if(bars.length&&Number.isFinite(stamp)){
@@ -10605,7 +10606,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    }
    const cvd=Array(bars.length).fill(NaN);let cumulative=0;
    for(let i=0;i<bars.length;i++){const d=footprint[i];if(d&&d.buy+d.sell>0)cumulative+=d.buy-d.sell;cvd[i]=cumulative}
-   window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd,sellUsd,buyCount,sellCount,bidWalls,askWalls,footprint,cvd,bookOk:!!book,tapeOk:Array.isArray(tape),bookError:results[0].status==='rejected'?String(results[0].reason?.message||results[0].reason):(isGold?'REST depth unavailable in this region; trade tape is from Binance WebSocket':''),tapeError:results[1].status==='rejected'?String(results[1].reason?.message||results[1].reason):''};
+    const nowAt=now(),tapeAge=latestTapeAt>0?nowAt-latestTapeAt:Infinity,tapeFresh=Array.isArray(tape)&&tape.length>0&&tapeAge>=-5000&&tapeAge<=90000;
+    const bookValid=!!(book&&Array.isArray(book.bids)&&Array.isArray(book.asks));
+    window.__SATI_ORDERFLOW__={sym,tf,at:nowAt,lastTapeAt:latestTapeAt,buyUsd,sellUsd,buyCount,sellCount,bidWalls,askWalls,footprint,cvd,bookOk:bookValid,tapeOk:tapeFresh,bookError:
    if(window.__chart)window.__chart.draw();
   }catch(e){window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd:null,sellUsd:null,bidWalls:[],askWalls:[],footprint:[],cvd:[],error:e.message};if(window.__chart)window.__chart.draw()}
   finally{orderFlowBusy=false}
@@ -10646,7 +10649,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  function buildSatiConfluence(a){
   const sym=lastAnalysisSym||currentSym(),tf=lastAnalysisTf||currentTf(),lq=lastBars?liquidityFromBars(lastBars):null,mtf=lastMTFConsensus;
-  const flow=window.__SATI_ORDERFLOW__,fresh=!!(flow&&flow.sym===sym&&flow.tf===tf&&now()-flow.at<90000&&flow.tapeOk);
+   const flow=window.__SATI_ORDERFLOW__,flowAge=flow?now()-Number(flow.at):Infinity,fresh=!!(flow&&flow.sym===sym&&flow.tf===tf&&flowAge>=0&&flowAge<=90000&&flow.tapeOk&&Number.isFinite(Number(flow.lastTapeAt))&&now()-Number(flow.lastTapeAt)>=-5000&&now()-Number(flow.lastTapeAt)<=90000),bookFresh=!!(flow&&flow.sym===sym&&flow.tf===tf&&flowAge>=0&&flowAge<=90000&&flow.bookOk===true);
   const reasons=[],checks=[];let score=0,decision='NO TRADE',side=null,plan=null;
   if(a?.signal==='BUY'||a?.signal==='SELL'){side=a.signal;score+=2;reasons.push('التحليل الفني يؤيد '+side+' ('+a.bull+'/5 صعود، '+a.bear+'/5 هبوط).')}
   else{side=null;reasons.push('التحليل الفني محايد؛ لا يوجد اتجاه أساسي كافٍ.')}
@@ -10663,7 +10666,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    else if(flowSide&&side&&flowSide!==side)reasons.push('تدفق الصفقات المنفذة يعاكس الاتجاه الفني؛ تعارض في الـ Order Flow.')
    else reasons.push('تدفق الصفقات متوازن نسبياً ولا يعطي أفضلية واضحة.')
   }else reasons.push(sym==='xau'?'لا تتوفر صفقات موحدة موثوقة للذهب الفوري؛ تم استبعاد Footprint/CVD من القرار.':'بيانات الصفقات المنفذة غير حديثة أو غير متاحة.')
-  if(fresh&&Array.isArray(flow.bidWalls)&&Array.isArray(flow.askWalls)){
+  if(bookFresh&&Array.isArray(flow.bidWalls)&&Array.isArray(flow.askWalls)){
    const bid=flow.bidWalls.reduce((v,x)=>v+(+x.usd||0),0),ask=flow.askWalls.reduce((v,x)=>v+(+x.usd||0),0),ratio=bid+ask?(bid-ask)/(bid+ask):0;
    bookSide=ratio>.18?'BUY':ratio<-.18?'SELL':null;
    if(bookSide&&bookSide===side){score+=1;reasons.push('لقطة دفتر الأوامر تميل إلى '+(bookSide==='BUY'?'الشراء':'البيع')+'؛ هذا عمق أوامر معلقة وليس صفقات منفذة.')}
