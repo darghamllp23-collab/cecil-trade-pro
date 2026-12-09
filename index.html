@@ -10401,7 +10401,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  let account=read(KEYS.account,{balance:10000,initial:10000});
  let orderFlowTimer=null,orderFlowBusy=false;
  let journal=read(KEYS.journal,[]),trades=read(KEYS.trades,[]),lastAnalysis=null,lastBars=null,lastAnalysisSym=null,lastAnalysisTf=null;
- let autoTimer=null, scanning=false, autoTradeTimer=null, autoTradeBusy=false, monitorTimer=null, autoLastBar={}, lastMTFConsensus=null;
+  let autoTimer=null, scanning=false, autoTradeTimer=null, autoTradeBusy=false, monitorTimer=null, quoteMonitorTimer=null, quoteMonitorBusy=false, autoLastBar={}, lastMTFConsensus=null;
  function live(){return window.__LIVE||null}
  function currentSym(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.sym||l?.sym;return v==='btc'?'btc':(COINS.includes(v)?v:(v||'btc'))}
  function currentTf(){const s=window.__CECIL_CHART_STATE__?.();const l=live();const v=s?.tf||l?.tf;const sym=currentSym();return SEC[v]?v:(sym==='xau'?'1h':'15m')}
@@ -10764,7 +10764,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    const l=live();if(!l||typeof l.fetchPrice!=='function')throw new Error('مصدر السعر غير جاهز');
    const tickAge=now()-(Number(l.lastTick)||0);
    if(l.sym===sym&&Number.isFinite(+l.price)&&+l.price>0&&tickAge>=0&&tickAge<=8000)return +l.price;
-   const price=Number(await l.fetchPrice(sym));
+   let price=Number(await l.fetchPrice(sym));
+   if(sym!=='xau'&&l.offset&&Number.isFinite(Number(l.offset[sym])))price+=Number(l.offset[sym]);
    if(!Number.isFinite(price)||price<=0)throw new Error('سعر السوق الحي غير صالح');
    if(sym==='xau'){
     const stamp=Number(l.lastGoldQuoteTimestamp);
@@ -10779,12 +10780,22 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     if(trigger)closePaper(t.id,trigger.price,trigger.reason);
    }
   }
+  async function monitorPaperQuotes(){
+   if(quoteMonitorBusy)return;
+   quoteMonitorBusy=true;
+   try{
+    const symbols=[...new Set(trades.filter(t=>t.status==='OPEN').map(t=>t.sym))];
+    for(let i=0;i<symbols.length;i+=3){
+     const batch=symbols.slice(i,i+3);
+     const settled=await Promise.allSettled(batch.map(sym=>readPaperQuote(sym)));
+     settled.forEach((result,index)=>{if(result.status==='fulfilled')checkPaperQuoteExits(batch[index],result.value);});
+    }
+   }finally{quoteMonitorBusy=false}
+  }
   async function monitorPaperTrades(){
   const open=trades.filter(t=>t.status==='OPEN');if(!open.length)return;
   const groups=[...new Map(open.map(t=>[t.sym+'|'+t.tf,{sym:t.sym,tf:t.tf}])).values()];
   for(const g of groups){
-   try{const quote=await readPaperQuote(g.sym);checkPaperQuoteExits(g.sym,quote);}catch(e){/* quote failure leaves historical-candle protection active */}
-   if(!trades.some(t=>t.status==='OPEN'&&t.sym===g.sym))continue;
    try{const bars=await getBars(g.sym,g.tf,true);await checkPaperExits(g.sym,bars,g.tf)}catch(e){const s=$('satiAutoTradeStatus');if(s)s.textContent='مراقبة '+g.sym.toUpperCase()+': '+e.message}
   }
   renderAccount();
@@ -10874,7 +10885,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   $('satiBalanceInput').addEventListener('change',()=>{const n=+$('satiBalanceInput').value;if(n>=10){account.balance=n;write(KEYS.account,account);renderAccount()}});
   document.addEventListener('keydown',e=>{if(e.key==='Escape')closePanel()});
  }
- function boot(){account=read(KEYS.account,{balance:10000,initial:10000});journal=read(KEYS.journal,[]);trades=read(KEYS.trades,[]);$('satiBalanceInput').value=account.balance||10000;bind();renderAccount();renderExternalIntel();syncChartLevels();window.__SATI_REFRESH_CHART_FLOW__=refreshChartOrderFlow;refreshChartOrderFlow().catch(()=>{});if(orderFlowTimer)clearInterval(orderFlowTimer);orderFlowTimer=setInterval(()=>refreshChartOrderFlow().catch(()=>{}),30000);monitorTimer=setInterval(()=>monitorPaperTrades().catch(()=>{}),15000);setTop('جاهز للاتصال',true)}
+ function boot(){account=read(KEYS.account,{balance:10000,initial:10000});journal=read(KEYS.journal,[]);trades=read(KEYS.trades,[]);$('satiBalanceInput').value=account.balance||10000;bind();renderAccount();renderExternalIntel();syncChartLevels();window.__SATI_REFRESH_CHART_FLOW__=refreshChartOrderFlow;refreshChartOrderFlow().catch(()=>{});if(orderFlowTimer)clearInterval(orderFlowTimer);orderFlowTimer=setInterval(()=>refreshChartOrderFlow().catch(()=>{}),30000);if(monitorTimer)clearInterval(monitorTimer);monitorTimer=setInterval(()=>monitorPaperTrades().catch(()=>{}),15000);if(quoteMonitorTimer)clearInterval(quoteMonitorTimer);quoteMonitorTimer=setInterval(()=>monitorPaperQuotes().catch(()=>{}),5000);setTop('جاهز للاتصال',true)}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
  window.__SATI_TERMINAL__={refreshAll,runMTF,runLiquidity,runBacktest,scanMarkets,runRadar,getBars,currentSym,currentTf,NAMES};
 })();
