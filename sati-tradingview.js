@@ -606,4 +606,36 @@
     mountSatiOrbit();
   }
 
+  // Independent launcher guard: keep the Sati entry point usable even if the legacy
+  // terminal bind sequence fails before attaching its button listener.
+  if (!document.__cecilSatiLauncherGuard) {
+    document.__cecilSatiLauncherGuard = true;
+    document.addEventListener('click', function (event) {
+      const target = event.target && event.target.nodeType === 1 ? event.target : event.target && event.target.parentElement;
+      const button = target && target.closest ? target.closest('#satiOpen') : null;
+      if (!button) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      const overlay = document.getElementById('satiOverlay');
+      if (!overlay) return;
+      overlay.classList.add('open');
+      overlay.setAttribute('aria-hidden', 'false');
+      const status = document.getElementById('satiTopStatus');
+      const api = window.__SATI_TERMINAL__;
+      if (api && typeof api.refreshAll === 'function') {
+        if (status) status.textContent = 'جارٍ تشغيل الساطي وتحليل السوق…';
+        Promise.resolve().then(() => api.refreshAll()).catch(error => {
+          if (status) status.textContent = 'تعذر التحديث: ' + (error && error.message ? error.message : 'خطأ غير معروف');
+          const signal = document.getElementById('satiMainSignal');
+          if (signal) signal.textContent = error && error.message ? error.message : 'تعذر تشغيل التحليل.';
+        });
+      } else {
+        if (status) status.textContent = 'واجهة الساطي فُتحت، لكن محرك التحليل لم يكتمل تحميله.';
+        const signal = document.getElementById('satiMainSignal');
+        if (signal) signal.textContent = 'محرك التحليل غير جاهز؛ أعد تحميل الصفحة بعد لحظات.';
+      }
+    }, true);
+  }
+
 })();
