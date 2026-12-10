@@ -26,3 +26,24 @@ test('Sati openPaper has one guarded implementation and no orphaned legacy body'
  assert.equal(section.split('trades.unshift(t)').length-1,1);
  assert.equal(section.includes("');const sym=lastAnalysisSym||currentSym()"),false);
 });
+
+test('Sati inline engine boots and publishes the terminal data API',()=>{
+ const fakeWindow={};
+ const listeners=[];
+ const context={
+  window:fakeWindow,
+  document:{
+   readyState:'loading',
+   getElementById:()=>null,
+   addEventListener:(...args)=>listeners.push(args)
+  },
+  localStorage:{getItem:()=>null,setItem:()=>{}},
+  console:{error:()=>{}}
+ };
+ assert.doesNotThrow(()=>vm.runInNewContext(source,context,{filename:'sati-ultimate-engine.js'}));
+ assert.equal(typeof fakeWindow.__SATI_TERMINAL__?.getBars,'function');
+ assert.equal(typeof fakeWindow.__SATI_TERMINAL__?.currentSym,'function');
+ assert.equal(typeof fakeWindow.__SATI_TERMINAL__?.currentTf,'function');
+ assert.equal(typeof fakeWindow.__SATI_TERMINAL__?.runBacktest,'function');
+ assert.ok(listeners.some(([name])=>name==='DOMContentLoaded'));
+});

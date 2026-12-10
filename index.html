@@ -10820,7 +10820,42 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   if(position){const b=bars[bars.length-1],exit=b.c,gross=(position.side==='BUY'?exit-position.entry:position.entry-exit)*position.qty,net=gross-position.entry*position.qty*fee-exit*position.qty*fee;equity+=net;out.push({...position,exit,exitTime:b.t,pnl:net,reason:'نهاية البيانات'});}
   const pnlStats=summarizePaperPnl(out);return {out,equity,net:equity-10000,winRate:pnlStats.winRate,decided:pnlStats.decided,maxDD,profitFactor:pnlStats.profitFactor,wins:pnlStats.wins,losses:pnlStats.losses,breakeven:pnlStats.breakeven};
  }
-  $('satiBTMetrics').innerHTML=[['عدد الصفقات',result.out.length],['الرابحة',result.wins],['الخاسرة',result.losses],['التعادل',result.breakeven],['نسبة الفوز (دون التعادل)',result.decided?fmt(result.winRate,1)+'%':'—'],['صافي النتيجة',fmt(result.net,2)+' USDT'],['Profit Factor',result.profitFactor==null?'—':(Number.isFinite(result.profitFactor)?fmt(result.profitFactor,2):'∞')],['أقصى تراجع',fmt(result.maxDD,2)+'%'],['نهاية الرصيد الافتراضي',fmt(result.equity,2)+' USDT']].map(x=>'<div class="sati-card"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('');
+  async function runBacktest(){
+   const status=$('satiBTStatus'),button=$('satiRunBacktest'),metrics=$('satiBTMetrics'),body=$('satiBTBody');
+   if(!status||!button||!metrics||!body)throw new Error('واجهة الاختبار التاريخي غير مكتملة.');
+   const sym=currentSym(),tf=$('satiBTTimeframe')?.value||currentTf(),feeInput=$('satiBTFees');
+   const fees=feeInput?Number(feeInput.value):0.1;
+   if(!SEC[tf])throw new Error('الفريم المحدد غير مدعوم للاختبار التاريخي.');
+   if(!Number.isFinite(fees)||fees<0||fees>1)throw new Error('الرسوم يجب أن تكون بين 0 و1 بالمئة لكل جهة.');
+   button.disabled=true;
+   status.textContent='جارٍ تحميل شموع '+(NAMES[sym]||sym)+' على فريم '+tf+'…';
+   metrics.innerHTML='';
+   body.innerHTML='<tr><td colspan="6">جارٍ الاختبار…</td></tr>';
+   try{
+    const bars=await getBars(sym,tf,true);
+    if(!Array.isArray(bars)||bars.length<80)throw new Error('الاختبار يحتاج 80 شمعة صحيحة على الأقل؛ المتاح '+(Array.isArray(bars)?bars.length:0)+'.');
+    const result=backtest(bars,fees);
+    $('satiBTMetrics').innerHTML=[
+     ['عدد الصفقات',result.out.length],
+     ['الرابحة',result.wins],
+     ['الخاسرة',result.losses],
+     ['التعادل',result.breakeven],
+     ['نسبة الفوز (دون التعادل)',result.decided?fmt(result.winRate,1)+'%':'—'],
+     ['صافي النتيجة',fmt(result.net,2)+' USDT'],
+     ['Profit Factor',result.profitFactor==null?'—':(Number.isFinite(result.profitFactor)?fmt(result.profitFactor,2):'∞')],
+     ['أقصى تراجع',fmt(result.maxDD,2)+'%'],
+     ['نهاية الرصيد الافتراضي',fmt(result.equity,2)+' USDT']
+    ].map(x=>'<div class="sati-card"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('');
+    $('satiBTBody').innerHTML=result.out.length?result.out.slice(-50).reverse().map(t=>'<tr><td>'+fmtTime(t.entryTime)+'</td><td>'+fmtTime(t.exitTime)+'</td><td class="'+(t.side==='BUY'?'sati-up':'sati-down')+'">'+(t.side==='BUY'?'شراء':'بيع')+'</td><td>'+fmt(t.entry,6)+'</td><td>'+fmt(t.exit,6)+'</td><td class="'+(t.pnl>0?'sati-up':t.pnl<0?'sati-down':'')+'">'+(t.pnl>0?'+':'')+fmt(t.pnl,2)+'</td></tr>').join(''):'<tr><td colspan="6">لم تظهر صفقات وفق شروط الاستراتيجية ضمن البيانات المحمّلة.</td></tr>';
+    status.textContent='اكتمل الاختبار · '+(NAMES[sym]||sym)+' · '+tf+' · '+bars.length+' شمعة · '+result.out.length+' صفقة · صافي '+fmt(result.net,2)+' USDT · نسبة الفوز '+(result.decided?fmt(result.winRate,1)+'%':'لا توجد صفقات محسومة')+'.';
+    return result;
+   }catch(error){
+    status.textContent='تعذر الاختبار التاريخي: '+(error&&error.message?error.message:'خطأ غير معروف');
+    throw error;
+   }finally{
+    button.disabled=false;
+   }
+  }
  async function scanMarkets(){if(scanning)return;scanning=true;$('satiScannerStatus').textContent='جارٍ فحص الذهب على الساعة والعملات الرقمية على 15 دقيقة…';const rows=[];try{for(const sym of COINS){const tf=sym==='xau'?'1h':'15m';try{const bars=await getBars(sym,tf,true),a=analyze(bars,tf);rows.push({sym,a,tf});if(a.signal!=='NEUTRAL'){const key=sym+'|'+a.signal+'|'+a.bar,lastSent=read(KEYS.alerts,{});if(lastSent[sym]!==key){lastSent[sym]=key;write(KEYS.alerts,lastSent);sendAlert(sym,a)}}}catch(e){rows.push({sym,error:e.message,tf})}}
   $('satiScannerBody').innerHTML=rows.map(x=>x.a?'<tr><td>'+NAMES[x.sym]+'<small> · '+x.tf+'</small></td><td>'+fmt(x.a.last,6)+'</td><td class="'+(x.a.signal==='BUY'?'sati-up':x.a.signal==='SELL'?'sati-down':'sati-warn')+'">'+x.a.signal+'</td><td>'+x.a.bull+'/5 ↑ · '+x.a.bear+'/5 ↓</td><td>'+fmt(x.a.rsi,1)+'</td><td>'+fmtTime(x.a.bar)+'</td></tr>':'<tr><td>'+NAMES[x.sym]+'</td><td colspan="5" class="sati-warn">'+esc(x.error)+'</td></tr>').join('');$('satiScannerStatus').textContent='اكتمل مسح الذهب (1h) والعملات الرقمية (15m) '+new Date().toLocaleTimeString()+' · التنبيه عند تغير إشارة آخر شمعة مغلقة فقط.';
  }finally{scanning=false}}

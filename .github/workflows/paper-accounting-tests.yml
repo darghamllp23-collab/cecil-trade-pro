@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - fix/stability-paper-accounting-20261209
+      - fix/sati-launcher-readiness-20261210
   pull_request:
     branches:
       - main
