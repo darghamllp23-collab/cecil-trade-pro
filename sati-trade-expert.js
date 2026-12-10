@@ -53,5 +53,6 @@ window.addEventListener('sati:trade-closed',e=>{
 });
 document.addEventListener('click',e=>{if(e.target.closest('#satiTabs [data-tab="expert"]'))render()});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',render,{once:true});else render();
-window.__SATI_TRADE_EXPERT__={reports:()=>reports.slice(),lessons:()=>lessons.slice(),review:render,guard};
+function reload(){reports=rd(R,[]);lessons=rd(K,[]);render();}
+window.__SATI_TRADE_EXPERT__={reports:()=>reports.slice(),lessons:()=>lessons.slice(),review:render,reload,guard};
 })();
