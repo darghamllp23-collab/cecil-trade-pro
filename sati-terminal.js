@@ -575,7 +575,7 @@
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const stamp=value=>{if(value==null||value==='')return null;const n=Number(value);if(Number.isFinite(n))return new Date(n<1e12?n*1000:n);const d=new Date(value);return Number.isNaN(d.getTime())?null:d};
  const fmtDate=value=>{const d=stamp(value);return d?d.toLocaleString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'—'};
- const num=value=>Number.isFinite(Number(value))?Number(value):null;
+ const num=value=>value==null||value===''?null:(Number.isFinite(Number(value))?Number(value):null);
  function tradeIdentity(t){
   const core=[t.sym??t.symbol??'',t.side??t.direction??'',t.openedAt??t.entryTime??t.entryBar??'',t.entry??t.entryPrice??'',t.qty??t.quantity??t.volume??''].join('|');
   return t.id!=null?'id:'+String(t.id)+'|'+core:'core:'+core+'|'+(t.stop??t.sl??'')+'|'+(t.target??t.tp??'');
@@ -737,13 +737,14 @@
    if(pnl===null)return 'غير محددة';
    return pnl>0.005?'رابحة':pnl< -0.005?'خاسرة':'متعادلـة';
   };
-  if(!rows.length){host.innerHTML='<tr><td colspan="13">لا توجد صفقات محفوظة في هذا الرابط حتى الآن.</td></tr>';return}
+  if(!rows.length){host.innerHTML='<tr><td colspan="15">لا توجد صفقات محفوظة في هذا الرابط حتى الآن.</td></tr>';return}
   host.innerHTML=rows.map(t=>{
    const sym=t.sym??t.symbol??'—',side=t.side??t.direction??'—',entry=t.entry??t.entryPrice,exit=t.exit??t.exitPrice;
    const pnl=num(t.pnl??t.netPnl??t.profitLoss),status=result(t);
    const cls=status==='رابحة'?'sati-up':status==='خاسرة'?'sati-down':'sati-warn';
    const opened=t.openedAt??t.entryTime??t.entryBar,closed=t.closedAt??t.exitTime;
-   return '<tr><td>'+esc(fmtDate(opened))+'</td><td>'+esc(fmtDate(closed))+'</td><td>'+esc(String(sym).toUpperCase())+'</td><td>'+esc(side)+'</td><td>'+esc(t.tf??t.timeframe??'—')+'</td><td>'+esc(entry??'—')+'</td><td>'+esc(exit??'—')+'</td><td>'+esc(t.qty??t.quantity??t.volume??'—')+'</td><td>'+esc(t.stop??t.sl??'—')+'</td><td>'+esc(t.target??t.tp??'—')+'</td><td class="'+cls+'">'+esc(status)+'</td><td class="'+(pnl===null?'':pnl>0.005?'sati-up':pnl< -0.005?'sati-down':'sati-warn')+'">'+esc(pnl===null?'—':pnl.toFixed(4))+'</td><td>'+esc(t.reason??t.closeReason??'—')+'</td></tr>';
+   const source=(t.legacyDetails?.bot?'بوت '+t.legacyDetails.bot:(t.legacyDetails?.source??t.source??t.bot??'—'))+(t.legacyDetails?.leverage?' · '+t.legacyDetails.leverage+'x':'');
+   return '<tr><td>'+esc(fmtDate(opened))+'</td><td>'+esc(fmtDate(closed))+'</td><td>'+esc(String(sym).toUpperCase())+'</td><td>'+esc(side)+'</td><td>'+esc(t.tf??t.timeframe??'—')+'</td><td>'+esc(entry??'—')+'</td><td>'+esc(exit??'—')+'</td><td>'+esc(t.qty??t.quantity??t.volume??'—')+'</td><td>'+esc(t.stop??t.sl??'—')+'</td><td>'+esc(t.target??t.tp??'—')+'</td><td class="'+cls+'">'+esc(status)+'</td><td class="'+(pnl===null?'':pnl>0.005?'sati-up':pnl< -0.005?'sati-down':'sati-warn')+'">'+esc(pnl===null?'—':pnl.toFixed(4))+'</td><td>'+esc(t.riskMoney??'—')+'</td><td>'+esc(source)+'</td><td>'+esc(t.reason??t.closeReason??'—')+'</td></tr>';
   }).join('');
   const total=rows.length,closed=rows.filter(t=>String(t.status||'').toUpperCase()==='CLOSED'||t.closedAt!=null||t.exit!=null);
   const wins=closed.filter(t=>{const p=num(t.pnl??t.netPnl??t.profitLoss);return p!==null&&p>0.005}).length;
@@ -787,7 +788,7 @@
   const openWrap=$('satiOpenTrades')?.closest('.sati-table-wrap');
   if(openWrap){
    const section=document.createElement('div');section.id='satiAllTradeHistory';
-   section.innerHTML='<div class="sati-section">الأرشيف الكامل لجميع الصفقات</div><div id="satiArchiveSummary" class="sati-muted" style="margin:6px 0 10px"></div><div class="sati-table-wrap"><table class="sati-table"><thead><tr><th>تاريخ الدخول</th><th>تاريخ الإغلاق</th><th>الأصل</th><th>الاتجاه</th><th>الفريم</th><th>الدخول</th><th>الخروج</th><th>الكمية</th><th>وقف الخسارة</th><th>الهدف</th><th>الحالة</th><th>صافي P/L</th><th>سبب الإغلاق</th></tr></thead><tbody id="satiArchiveTradesBody"></tbody></table></div>';
+   section.innerHTML='<div class="sati-section">الأرشيف الكامل لجميع الصفقات</div><div id="satiArchiveSummary" class="sati-muted" style="margin:6px 0 10px"></div><div class="sati-table-wrap"><table class="sati-table"><thead><tr><th>تاريخ الدخول</th><th>تاريخ الإغلاق</th><th>الأصل</th><th>الاتجاه</th><th>الفريم</th><th>الدخول</th><th>الخروج</th><th>الكمية</th><th>وقف الخسارة</th><th>الهدف</th><th>الحالة</th><th>صافي P/L</th><th>المخاطرة</th><th>المصدر / الرافعة</th><th>سبب الإغلاق</th></tr></thead><tbody id="satiArchiveTradesBody"></tbody></table></div>';
    openWrap.insertAdjacentElement('afterend',section);
   }
   $('satiExportArchive').addEventListener('click',()=>exportArchive());
