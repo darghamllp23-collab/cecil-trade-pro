@@ -50,7 +50,7 @@ async function goldBars(frame) {
   return normalize(rows,frame,false);
 }
 async function cryptoBars(pair,frame) {
-  const rows=await getJson('https://api.binance.com/api/v3/klines?symbol='+pair+'&interval='+frame+'&limit=180');
+  const rows=await getJson('https://data-api.binance.vision/api/v3/klines?symbol='+pair+'&interval='+frame+'&limit=180');
   return normalize(rows,frame,true);
 }
 function ema(values,n) {
