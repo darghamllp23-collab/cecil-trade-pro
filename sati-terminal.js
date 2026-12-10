@@ -610,6 +610,76 @@
   }
   return [...map.values()];
  }
+ const LEGACY_DEMO_KEY='gold.term.demo.v2';
+ function mergeLegacyHistory(a,b){
+  const map=new Map();
+  for(const h of [...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])]){
+   if(!h||typeof h!=='object')continue;
+   const key=h.uid!=null?String(h.uid):[h.id,h.t0,h.t1,h.entry,h.exit,h.pnl].join('|');
+   map.set(key,h);
+  }
+  return [...map.values()].sort((x,y)=>Number(x.t1||0)-Number(y.t1||0));
+ }
+ function legacyTradesFrom(history,positions){
+  const groups=new Map(),openPositions=Array.isArray(positions)?positions:[];
+  for(const h of Array.isArray(history)?history:[]){
+   if(!h||typeof h!=='object')continue;
+   const key=[h.sym??'',h.id??'',h.t0??''].join('|');
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push(h);
+  }
+  const out=[],usedPositions=new Set();
+  for(const [key,parts0] of groups){
+   const parts=parts0.slice().sort((a,b)=>Number(a.t1||0)-Number(b.t1||0));
+   const first=parts[0],last=parts[parts.length-1];
+   const position=openPositions.find(p=>p&&String(p.id)===String(first.id)&&String(p.t)===String(first.t0));
+   if(position)usedPositions.add(position);
+   const closedSize=parts.reduce((sum,x)=>sum+(Number(x.size)||0),0);
+   const originalSize=parts.reduce((max,x)=>Math.max(max,Number(x.size0)||0),closedSize);
+   const exitValue=closedSize>0?parts.reduce((sum,x)=>sum+(Number(x.exit)||0)*(Number(x.size)||0),0)/closedSize:null;
+   out.push({
+    id:'legacy:'+key,sym:first.sym,side:Number(first.dir)===1?'BUY':Number(first.dir)===-1?'SELL':String(first.dir??'—'),
+    entry:first.entry,exit:exitValue,qty:originalSize,remainingQty:position?Number(position.size)||0:0,
+    stop:last.slInit??last.sl,target:last.tpInit??last.tp,riskMoney:last.riskUsd,
+    openedAt:first.t0,closedAt:position?null:last.t1,tf:last.tf??'—',
+    status:position?'OPEN':'CLOSED',pnl:parts.reduce((sum,x)=>sum+(Number(x.pnl)||0),0),
+    reason:parts.map(x=>x.reason).filter(Boolean).join(' / ')||'—',
+    legacyDetails:{source:last.src??(last.bot?'bot':'manual'),bot:last.bot??null,leverage:last.lev??null,
+     partialClosures:parts.length,events:parts.flatMap(x=>Array.isArray(x.ev)?x.ev:[]),
+     path:last.path??null,mfe:last.mfe??null,mae:last.mae??null,history:parts}
+   });
+  }
+  for(const p of openPositions){
+   if(!p||usedPositions.has(p))continue;
+   const key=[p.sym??'',p.id??'',p.t??''].join('|');
+   out.push({
+    id:'legacy-open:'+key,sym:p.sym,side:Number(p.dir)===1?'BUY':Number(p.dir)===-1?'SELL':String(p.dir??'—'),
+    entry:p.entry,qty:Number(p.size0)||Number(p.size)||0,remainingQty:Number(p.size)||0,
+    stop:p.slInit??p.sl,target:p.tpInit??p.tp,riskMoney:p.riskUsd,
+    openedAt:p.t,closedAt:null,tf:p.tf??'—',status:'OPEN',pnl:null,reason:'لا تزال الصفقة مفتوحة في الأرشيف القديم',
+    legacyDetails:{source:p.src??(p.bot?'bot':'manual'),bot:p.bot??null,leverage:p.lev??null,
+     events:Array.isArray(p.ev)?p.ev:[],path:p.path??null,mfe:p.mfe??null,mae:p.mae??null,openPosition:p}
+   });
+  }
+  return out;
+ }
+ async function readLegacyIndexedDb(){
+  if(!window.indexedDB)return [];
+  return new Promise(resolve=>{
+   let request;
+   try{request=indexedDB.open('gold.term.trades')}catch(_){resolve([]);return}
+   request.onerror=()=>resolve([]);
+   request.onsuccess=()=>{
+    const db=request.result;
+    if(!db.objectStoreNames.contains('hist')){db.close();resolve([]);return}
+    try{
+     const tx=db.transaction('hist','readonly'),get=tx.objectStore('hist').getAll();
+     get.onsuccess=()=>{const rows=Array.isArray(get.result)?get.result:[];db.close();resolve(rows)};
+     get.onerror=()=>{db.close();resolve([])};
+    }catch(_){db.close();resolve([])}
+   };
+  });
+ }
  function archiveArrays(root){
   const nested=root?.data&&typeof root.data==='object'?root.data:root;
   const local=nested?.localStorage&&typeof nested.localStorage==='object'?nested.localStorage:{};
