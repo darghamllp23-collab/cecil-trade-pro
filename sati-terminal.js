@@ -565,4 +565,145 @@
   }
  }
  if(document.readyState==='complete')safeBoot();else document.addEventListener('DOMContentLoaded',safeBoot,{once:true});
+/* Cross-origin paper-trade archive: export from each former deployment URL, then merge here. */
+(function(){
+ 'use strict';
+ const TRADE_KEY='sati.paper.trades.v1', JOURNAL_KEY='sati.paper.journal.v1';
+ const REPORT_KEY='sati.expert.reports.v1', LESSON_KEY='sati.expert.lessons.v1';
+ const $=id=>document.getElementById(id);
+ const parse=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch(_){return fallback}};
+ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const stamp=value=>{if(value==null||value==='')return null;const n=Number(value);if(Number.isFinite(n))return new Date(n<1e12?n*1000:n);const d=new Date(value);return Number.isNaN(d.getTime())?null:d};
+ const fmtDate=value=>{const d=stamp(value);return d?d.toLocaleString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'—'};
+ const num=value=>Number.isFinite(Number(value))?Number(value):null;
+ function tradeIdentity(t){
+  const core=[t.sym??t.symbol??'',t.side??t.direction??'',t.openedAt??t.entryTime??t.entryBar??'',t.entry??t.entryPrice??'',t.qty??t.quantity??t.volume??''].join('|');
+  return t.id!=null?'id:'+String(t.id)+'|'+core:'core:'+core+'|'+(t.stop??t.sl??'')+'|'+(t.target??t.tp??'');
+ }
+ function mergeTrades(existing,incoming){
+  const map=new Map();
+  for(const t of [...(existing||[]),...(incoming||[])]){
+   if(!t||typeof t!=='object')continue;
+   const key=tradeIdentity(t),old=map.get(key);
+   if(!old){map.set(key,t);continue;}
+   const oldClosed=String(old.status||'').toUpperCase()==='CLOSED'||old.closedAt!=null||old.exit!=null;
+   const newClosed=String(t.status||'').toUpperCase()==='CLOSED'||t.closedAt!=null||t.exit!=null;
+   if((newClosed&&!oldClosed)||(newClosed===oldClosed&&Number(t.closedAt||t.updatedAt||0)>Number(old.closedAt||old.updatedAt||0)))map.set(key,{...old,...t});
+   else map.set(key,{...t,...old});
+  }
+  return [...map.values()].sort((a,b)=>(Number(b.openedAt??b.entryTime??b.entryBar??0)-Number(a.openedAt??a.entryTime??a.entryBar??0)));
+ }
+ function journalIdentity(j){
+  return j.id!=null?'id:'+String(j.id):[j.time??j.timestamp??'',j.sym??j.symbol??'',j.type??'',j.detail??j.message??''].join('|');
+ }
+ function mergeJournal(existing,incoming){
+  const map=new Map();
+  for(const j of [...(existing||[]),...(incoming||[])])if(j&&typeof j==='object')map.set(journalIdentity(j),j);
+  return [...map.values()].sort((a,b)=>(Number(b.time??b.timestamp??0)-Number(a.time??a.timestamp??0)));
+ }
+ function archiveArrays(root){
+  const nested=root?.data&&typeof root.data==='object'?root.data:root;
+  const local=nested?.localStorage&&typeof nested.localStorage==='object'?nested.localStorage:{};
+  const readArray=(...values)=>{
+   for(let value of values){
+    if(typeof value==='string'){try{value=JSON.parse(value)}catch(_){continue}}
+    if(Array.isArray(value))return value;
+   }
+   return [];
+  };
+  return {
+   trades:readArray(nested?.trades,nested?.paperTrades,nested?.tradeHistory,nested?.[TRADE_KEY],local[TRADE_KEY]),
+   journal:readArray(nested?.journal,nested?.tradeJournal,nested?.[JOURNAL_KEY],local[JOURNAL_KEY]),
+   reports:readArray(nested?.reports,nested?.[REPORT_KEY],local[REPORT_KEY]),
+   lessons:readArray(nested?.lessons,nested?.[LESSON_KEY],local[LESSON_KEY])
+  };
+ }
+ function exportArchive(){
+  const payload={
+   format:'cecil-trade-paper-archive',version:1,exportedAt:new Date().toISOString(),sourceOrigin:location.origin,
+   account:parse('sati.paper.account.v1',{balance:10000,initial:10000}),
+   trades:parse(TRADE_KEY,[]),journal:parse(JOURNAL_KEY,[]),
+   reports:parse(REPORT_KEY,[]),lessons:parse(LESSON_KEY,[])
+  };
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='cecil-trade-archive-'+location.hostname+'-'+new Date().toISOString().slice(0,10)+'.json';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  const status=$('satiArchiveStatus');if(status)status.textContent='تم تصدير '+payload.trades.length+' صفقة و'+payload.journal.length+' سجل من هذا الرابط فقط. كرر التصدير في كل رابط قديم استخدمته.';
+ }
+ function renderHistory(){
+  const host=$('satiArchiveTradesBody');if(!host)return;
+  const rows=parse(TRADE_KEY,[]).slice().sort((a,b)=>Number(b.openedAt??b.entryTime??b.entryBar??0)-Number(a.openedAt??a.entryTime??a.entryBar??0));
+  const result=t=>{
+   if(String(t.status||'').toUpperCase()==='OPEN')return 'مفتوحة';
+   const pnl=num(t.pnl??t.netPnl??t.profitLoss);
+   if(pnl===null)return 'غير محددة';
+   return pnl>0.005?'رابحة':pnl< -0.005?'خاسرة':'متعادلـة';
+  };
+  if(!rows.length){host.innerHTML='<tr><td colspan="13">لا توجد صفقات محفوظة في هذا الرابط حتى الآن.</td></tr>';return}
+  host.innerHTML=rows.map(t=>{
+   const sym=t.sym??t.symbol??'—',side=t.side??t.direction??'—',entry=t.entry??t.entryPrice,exit=t.exit??t.exitPrice;
+   const pnl=num(t.pnl??t.netPnl??t.profitLoss),status=result(t);
+   const cls=status==='رابحة'?'sati-up':status==='خاسرة'?'sati-down':'sati-warn';
+   const opened=t.openedAt??t.entryTime??t.entryBar,closed=t.closedAt??t.exitTime;
+   return '<tr><td>'+esc(fmtDate(opened))+'</td><td>'+esc(fmtDate(closed))+'</td><td>'+esc(String(sym).toUpperCase())+'</td><td>'+esc(side)+'</td><td>'+esc(t.tf??t.timeframe??'—')+'</td><td>'+esc(entry??'—')+'</td><td>'+esc(exit??'—')+'</td><td>'+esc(t.qty??t.quantity??t.volume??'—')+'</td><td>'+esc(t.stop??t.sl??'—')+'</td><td>'+esc(t.target??t.tp??'—')+'</td><td class="'+cls+'">'+esc(status)+'</td><td class="'+(pnl===null?'':pnl>0.005?'sati-up':pnl< -0.005?'sati-down':'sati-warn')+'">'+esc(pnl===null?'—':pnl.toFixed(4))+'</td><td>'+esc(t.reason??t.closeReason??'—')+'</td></tr>';
+  }).join('');
+  const total=rows.length,closed=rows.filter(t=>String(t.status||'').toUpperCase()==='CLOSED'||t.closedAt!=null||t.exit!=null);
+  const wins=closed.filter(t=>{const p=num(t.pnl??t.netPnl??t.profitLoss);return p!==null&&p>0.005}).length;
+  const losses=closed.filter(t=>{const p=num(t.pnl??t.netPnl??t.profitLoss);return p!==null&&p< -0.005}).length;
+  const flat=closed.filter(t=>{const p=num(t.pnl??t.netPnl??t.profitLoss);return p!==null&&Math.abs(p)<=0.005}).length;
+  const summary=$('satiArchiveSummary');if(summary)summary.textContent='إجمالي '+total+' · مغلقة '+closed.length+' · رابحة '+wins+' · خاسرة '+losses+' · متعادلة '+flat+' · مفتوحة '+(total-closed.length);
+ }
+ async function importArchives(files){
+  const status=$('satiArchiveStatus');let inTrades=[],inJournal=[],inReports=[],inLessons=[],valid=0;
+  for(const file of files){
+   const root=JSON.parse(await file.text());
+   if(root?.format&&root.format!=='cecil-trade-paper-archive'&&!root.trades&&!root[TRADE_KEY]&&!root.localStorage)throw new Error('ملف غير معروف: '+file.name);
+   const data=archiveArrays(root);
+   if(!data.trades.length&&!data.journal.length&&!data.reports.length&&!data.lessons.length)throw new Error('لم أجد سجلات تداول في الملف: '+file.name);
+   inTrades.push(...data.trades);inJournal.push(...data.journal);inReports.push(...data.reports);inLessons.push(...data.lessons);valid++;
+  }
+  const beforeTrades=parse(TRADE_KEY,[]),beforeJournal=parse(JOURNAL_KEY,[]),beforeReports=parse(REPORT_KEY,[]),beforeLessons=parse(LESSON_KEY,[]);
+  const mergedTrades=mergeTrades(beforeTrades,inTrades),mergedJournal=mergeJournal(beforeJournal,inJournal);
+  const mergedReports=mergeJournal(beforeReports,inReports),mergedLessons=mergeJournal(beforeLessons,inLessons);
+  try{
+   localStorage.setItem(TRADE_KEY,JSON.stringify(mergedTrades));
+   localStorage.setItem(JOURNAL_KEY,JSON.stringify(mergedJournal));
+   localStorage.setItem(REPORT_KEY,JSON.stringify(mergedReports));
+   localStorage.setItem(LESSON_KEY,JSON.stringify(mergedLessons));
+  }catch(error){
+   try{localStorage.setItem(TRADE_KEY,JSON.stringify(beforeTrades));localStorage.setItem(JOURNAL_KEY,JSON.stringify(beforeJournal));localStorage.setItem(REPORT_KEY,JSON.stringify(beforeReports));localStorage.setItem(LESSON_KEY,JSON.stringify(beforeLessons))}catch(_){}
+   throw new Error('تعذر حفظ الأرشيف كاملاً في مساحة المتصفح: '+(error?.message||error));
+  }
+  const statusText='اكتمل الدمج من '+valid+' ملف. صفقات جديدة '+Math.max(0,mergedTrades.length-beforeTrades.length)+'، مكررات تم تجاوزها '+Math.max(0,beforeTrades.length+inTrades.length-mergedTrades.length)+'. لم تُعدّل تواريخ أو نتائج الصفقات.';
+  if(status)status.textContent=statusText+' ستُعاد قراءة السجل الآن.';
+  location.reload();
+ }
+ function init(){
+  const pane=document.querySelector('.sati-pane[data-pane="journal"]');
+  const refresh=$('satiRefreshJournal');
+  if(!pane||!refresh||$('satiArchiveTools'))return;
+  const controls=refresh.parentElement;
+  const tools=document.createElement('div');tools.id='satiArchiveTools';tools.className='sati-row';
+  tools.innerHTML='<button type="button" id="satiExportArchive" class="sati-btn">تصدير سجل هذا الرابط</button><button type="button" id="satiImportArchive" class="sati-btn primary">استيراد سجلات الروابط السابقة</button><input id="satiArchiveFiles" type="file" accept=".json,application/json" multiple hidden><span id="satiArchiveStatus" class="sati-muted">كل رابط نشر له تخزين منفصل. صدّر ملف JSON من كل رابط قديم ثم استورد الملفات هنا.</span>';
+  controls.insertAdjacentElement('afterend',tools);
+  const openWrap=$('satiOpenTrades')?.closest('.sati-table-wrap');
+  if(openWrap){
+   const section=document.createElement('div');section.id='satiAllTradeHistory';
+   section.innerHTML='<div class="sati-section">الأرشيف الكامل لجميع الصفقات</div><div id="satiArchiveSummary" class="sati-muted" style="margin:6px 0 10px"></div><div class="sati-table-wrap"><table class="sati-table"><thead><tr><th>تاريخ الدخول</th><th>تاريخ الإغلاق</th><th>الأصل</th><th>الاتجاه</th><th>الفريم</th><th>الدخول</th><th>الخروج</th><th>الكمية</th><th>وقف الخسارة</th><th>الهدف</th><th>الحالة</th><th>صافي P/L</th><th>سبب الإغلاق</th></tr></thead><tbody id="satiArchiveTradesBody"></tbody></table></div>';
+   openWrap.insertAdjacentElement('afterend',section);
+  }
+  $('satiExportArchive').addEventListener('click',exportArchive);
+  $('satiImportArchive').addEventListener('click',()=> $('satiArchiveFiles').click());
+  $('satiArchiveFiles').addEventListener('change',async event=>{
+   const files=[...(event.target.files||[])];if(!files.length)return;
+   try{await importArchives(files)}catch(error){const el=$('satiArchiveStatus');if(el)el.textContent='فشل الاستيراد: '+(error?.message||error)}
+   event.target.value='';
+  });
+  refresh.addEventListener('click',renderHistory);
+  renderHistory();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+
 })();
