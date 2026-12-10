@@ -601,6 +601,15 @@
   for(const j of [...(existing||[]),...(incoming||[])])if(j&&typeof j==='object')map.set(journalIdentity(j),j);
   return [...map.values()].sort((a,b)=>(Number(b.time??b.timestamp??0)-Number(a.time??a.timestamp??0)));
  }
+ function mergeRows(existing,incoming,keyOf){
+  const map=new Map();
+  for(const row of [...(existing||[]),...(incoming||[])]){
+   if(!row||typeof row!=='object')continue;
+   const key=keyOf(row)??JSON.stringify(row),old=map.get(String(key));
+   map.set(String(key),old?{...old,...row}:row);
+  }
+  return [...map.values()];
+ }
  function archiveArrays(root){
   const nested=root?.data&&typeof root.data==='object'?root.data:root;
   const local=nested?.localStorage&&typeof nested.localStorage==='object'?nested.localStorage:{};
@@ -665,7 +674,7 @@
   }
   const beforeTrades=parse(TRADE_KEY,[]),beforeJournal=parse(JOURNAL_KEY,[]),beforeReports=parse(REPORT_KEY,[]),beforeLessons=parse(LESSON_KEY,[]);
   const mergedTrades=mergeTrades(beforeTrades,inTrades),mergedJournal=mergeJournal(beforeJournal,inJournal);
-  const mergedReports=mergeJournal(beforeReports,inReports),mergedLessons=mergeJournal(beforeLessons,inLessons);
+  const mergedReports=mergeRows(beforeReports,inReports,x=>x.id??x.tradeId??JSON.stringify(x)),mergedLessons=mergeRows(beforeLessons,inLessons,x=>x.rule??x.id??JSON.stringify(x));
   try{
    localStorage.setItem(TRADE_KEY,JSON.stringify(mergedTrades));
    localStorage.setItem(JOURNAL_KEY,JSON.stringify(mergedJournal));
