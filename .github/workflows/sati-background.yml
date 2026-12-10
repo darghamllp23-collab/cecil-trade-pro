@@ -23,13 +23,13 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .sati-background-state.json
-          key: sati-state-\${{ github.run_id }}-\${{ github.run_attempt }}
+          key: sati-state-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             sati-state-
       - name: Run Sati analysis outside the browser
         env:
-          TELEGRAM_BOT_TOKEN: \${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: \${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           CECIL_BASE_URL: https://cecil-trade-pro.vercel.app
         run: node scripts/sati-background.mjs
       - name: Save signal deduplication state
@@ -37,4 +37,4 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .sati-background-state.json
-          key: sati-state-\${{ github.run_id }}-\${{ github.run_attempt }}
+          key: sati-state-${{ github.run_id }}-${{ github.run_attempt }}
