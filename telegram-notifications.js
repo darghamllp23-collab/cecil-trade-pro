@@ -7,7 +7,7 @@
     catch (_) { return { enabled: true }; }
   })();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) {} };
-  let configured = false;
+  let configured = false;\n  let signalQueue = Promise.resolve();
 
   async function request(kind, trade) {
     const response = await fetch('/api/telegram', {
@@ -55,10 +55,10 @@
     pane.id = 'satiTelegramPane';
     pane.innerHTML = '<div class="sati-section">إشعارات Telegram</div>' +
       '<div class="sati-card" style="margin:10px 0">' +
-      '<label class="sati-label"><input id="satiTelegramEnabled" type="checkbox"> تفعيل إرسال إشعارات الصفقات إلى Telegram</label>' +
+      '<label class="sati-label"><input id="satiTelegramEnabled" type="checkbox"> تفعيل إشعارات التوصيات والصفقات إلى Telegram</label>' +
       '<div id="satiTelegramStatus" class="sati-status">جارٍ فحص إعدادات الخادم…</div>' +
       '<div class="sati-row"><button id="satiTelegramTest" class="sati-btn primary" type="button">إرسال رسالة اختبار</button><button id="satiTelegramRefresh" class="sati-btn" type="button">فحص الاتصال</button></div>' +
-      '<p class="sati-muted">تصلك رسالة عند فتح صفقة تجريبية وعند إغلاقها، مع الأصل والاتجاه والدخول والخروج والنتيجة وصافي الربح أو الخسارة. لا يُرسل رمز البوت أو Chat ID إلى المتصفح.</p>' +
+      '<p class="sati-muted">تصلك رسالة فور ظهور توصية BUY أو SELL، وكذلك عند فتح صفقة تجريبية وإغلاقها، مع الأصل والاتجاه والدخول والخروج والنتيجة وصافي الربح أو الخسارة. لا يُرسل رمز البوت أو Chat ID إلى المتصفح.</p>' +
       '</div>';
     content.appendChild(pane);
     $('satiTelegramEnabled').checked = state.enabled !== false;
@@ -75,7 +75,7 @@
     refresh();
   }
 
-  window.addEventListener('sati:trade-opened', e => {
+  window.addEventListener('sati:signal', e => {\n    const signal = e.detail && e.detail.signal;\n    if (!state.enabled || !signal) return;\n    signalQueue = signalQueue.then(() => new Promise(resolve => setTimeout(resolve, 1300)))\n      .then(() => request('signal', signal))\n      .then(() => status('تم إرسال توصية الساطي إلى Telegram.', false))\n      .catch(err => status('تعذر إرسال توصية الساطي: ' + err.message, true));\n  });\n\n  window.addEventListener('sati:trade-opened', e => {
     const trade = e.detail && e.detail.trade;
     if (!state.enabled || !trade) return;
     request('trade_opened', trade).then(() => status('تم إرسال إشعار فتح الصفقة إلى Telegram.', false))
