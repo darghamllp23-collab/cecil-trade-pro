@@ -2,7 +2,7 @@ const crypto = require('crypto');
 
 const seen = new Map();
 const recentByIp = new Map();
-const ALLOWED = new Set(['test', 'trade_opened', 'trade_closed']);
+const ALLOWED = new Set(['test', 'trade_opened', 'trade_closed', 'signal']);
 
 function json(res, status, body) {
   res.statusCode = status;
@@ -16,6 +16,23 @@ function clean(value, max = 180) {
 }
 
 function formatTrade(kind, trade) {
+  if (kind === 'signal') {
+    const side = clean(trade.side || trade.signal || '—', 8).toUpperCase();
+    const symbol = clean(trade.sym || trade.symbol || '—', 24).toUpperCase();
+    const label = side === 'BUY' ? 'شراء ▲' : side === 'SELL' ? 'بيع ▼' : side;
+    return [
+      (side === 'BUY' ? '🟢' : '🔴') + ' الساطي — توصية جديدة',
+      'الأصل: ' + symbol,
+      'الإشارة: ' + label,
+      'الفريم: ' + clean(trade.tf || '—', 12),
+      'السعر المرجعي: ' + clean(trade.entry || trade.price || '—', 32),
+      'قوة الصعود: ' + clean(trade.bull ?? '—', 8) + '/5',
+      'قوة الهبوط: ' + clean(trade.bear ?? '—', 8) + '/5',
+      'RSI: ' + clean(trade.rsi ?? '—', 12),
+      'وقت الإشارة: ' + clean(trade.signalTime || new Date().toISOString(), 40),
+      'تنبيه: توصية تحليلية وليست تنفيذاً لصفقة.'
+    ].join('\\n');
+  }
   const symbol = clean(trade.sym || trade.symbol || '—', 24).toUpperCase();
   const side = clean(trade.side || '—', 8);
   const entry = clean(trade.entry, 32);
