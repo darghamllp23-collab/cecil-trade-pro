@@ -173,7 +173,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
       if ($('satiCloudReportCount')) $('satiCloudReportCount').textContent = String(reportCount);
       if ($('satiCloudLessonCount')) $('satiCloudLessonCount').textContent = String(lessonCount);
       setStatus('اكتملت المزامنة: ' + new Date().toLocaleTimeString() + ' · تم تحميل ورفع السجل.');
-      if (typeof window.__SATI_TRADE_EXPERT__?.review === 'function') window.__SATI_TRADE_EXPERT__.review();
+      if (typeof window.__SATI_TRADE_EXPERT__?.reload === 'function') window.__SATI_TRADE_EXPERT__.reload();
     } catch (error) {
       setStatus('تعذرت المزامنة: ' + (error?.message || 'خطأ غير معروف'), true);
     } finally {
