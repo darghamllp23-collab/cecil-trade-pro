@@ -902,6 +902,17 @@ body.light .auto-sel select,body.light .auto-chk{background:#fff;border-color:rg
   #pane-ab {
     display: none !important;
   }
+
+/* Independent visibility controls: hide selectors only; chart/stream state remains untouched. */
+.cecil-visibility-toggle{white-space:nowrap;flex:0 0 auto}
+.cecil-visibility-toggle svg{width:13px;height:13px}
+.cecil-visibility-toggle span{font-size:10px}
+body.cecil-hide-symbols #symBar,
+body.cecil-hide-timeframes #tfs{display:none!important}
+@media(max-width:700px){
+  .cecil-visibility-toggle{padding:5px 7px;gap:4px}
+  .cecil-visibility-toggle span{font-size:9px}
+}
 </style>
 </head>
 <body>
@@ -937,7 +948,17 @@ body.light .auto-sel select,body.light .auto-chk{background:#fff;border-color:rg
     <button class="symbtn" data-sym="near" role="tab" title="شارت نير NEARUSDT">N NEAR</button>
   </div>
 
+  <button class="tbtn cecil-visibility-toggle" id="toggleSymbols" type="button" aria-pressed="false" aria-controls="symBar" title="إخفاء العملات">
+    <svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+    <span>إخفاء العملات</span>
+  </button>
+
   <div style="display:flex;justify-content:flex-end;gap:8px;padding:6px 10px 10px"><a href="/markets.html" class="tbtn" style="text-decoration:none;border:1px solid rgba(230,182,83,.45);border-radius:9px;padding:7px 11px;color:#e6b653;font-size:12px">▦ جميع الأسواق · ULTIMATE</a></div>
+
+  <button class="tbtn cecil-visibility-toggle" id="toggleTimeframes" type="button" aria-pressed="false" aria-controls="tfs" title="إخفاء الفريمات">
+    <svg viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/><path d="M7 3v4M17 10v4M11 17v4"/></svg>
+    <span>إخفاء الفريمات</span>
+  </button>
 
   <div class="tfs" id="tfs"></div>
 
@@ -6340,6 +6361,31 @@ if(sel){sel.innerHTML='<option value="base">⭐ الاستراتيجية الأ�
     loadLayout();
     loadSettings();
     initSmoothScrolling();
+
+    // Independent view toggles. These only hide selector controls; they do not
+    // change the selected market, active timeframe, chart data, or live streams.
+    const bindBarVisibility = (buttonId, storageKey, bodyClass, label) => {
+      const button = $(buttonId);
+      if (!button) return;
+      let hidden = false;
+      try { hidden = localStorage.getItem(storageKey) === '1'; } catch (e) {}
+      const sync = () => {
+        document.body.classList.toggle(bodyClass, hidden);
+        const caption = button.querySelector('span');
+        if (caption) caption.textContent = (hidden ? 'إظهار ' : 'إخفاء ') + label;
+        button.classList.toggle('on', hidden);
+        button.setAttribute('aria-pressed', String(hidden));
+        button.title = (hidden ? 'إظهار ' : 'إخفاء ') + label;
+      };
+      button.addEventListener('click', () => {
+        hidden = !hidden;
+        sync();
+        try { localStorage.setItem(storageKey, hidden ? '1' : '0'); } catch (e) {}
+      });
+      sync();
+    };
+    bindBarVisibility('#toggleSymbols', 'cecil_hide_symbols', 'cecil-hide-symbols', 'العملات');
+    bindBarVisibility('#toggleTimeframes', 'cecil_hide_timeframes', 'cecil-hide-timeframes', 'الفريمات');
 
     // timeframe buttons
     const tfs = $('#tfs');
