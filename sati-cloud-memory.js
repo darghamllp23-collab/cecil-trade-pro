@@ -262,7 +262,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
       else { await refreshAuth(); setStatus('تم تسجيل الخروج. بقيت البيانات السحابية محفوظة في حسابك.'); }
     });
     client.auth.onAuthStateChange((_event, session) => {
-      refreshAuth().then(() => { if (session?.user) syncAll(); }).catch(error => setStatus(error.message, true));
+      Promise.resolve().then(() => refreshAuth())
+        .then(() => { if (session?.user) syncAll(); })
+        .catch(error => setStatus(error.message, true));
     });
     window.addEventListener('sati:trade-opened', () => {
       if (Date.now() - lastSync > 500) syncAll();
