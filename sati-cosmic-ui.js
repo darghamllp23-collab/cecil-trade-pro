@@ -1,5 +1,99 @@
 (function(){
   'use strict';
+
+  // Keep the SATI panel accessible even if the trading engine's own
+  // event binding fails. Opening the panel is independent of analysis.
+  function installLauncher(){
+    let busy=false,previousOverflow='';
+    const $=id=>document.getElementById(id);
+
+    function status(message,isError){
+      const top=$('satiTopStatus');
+      if(top){
+        top.textContent=message;
+        top.className='sati-badge'+(isError===true?' bad':isError===false?' good':'');
+      }
+      const stateText=$('satiCosmicStateText');
+      if(stateText)stateText.textContent=message;
+      const state=$('satiCosmicState');
+      if(state){
+        state.classList.toggle('is-error',isError===true);
+        state.classList.toggle('is-ready',isError===false);
+      }
+    }
+
+    function openPanel(){
+      const overlay=$('satiOverlay');
+      if(!overlay)return;
+      overlay.classList.add('open');
+      overlay.setAttribute('aria-hidden','false');
+      if(document.body)document.body.style.overflow='hidden';
+      $('satiOpen')?.setAttribute('aria-expanded','true');
+
+      if(busy)return;
+      const terminal=window.__SATI_TERMINAL__;
+      if(!terminal||typeof terminal.refreshAll!=='function'){
+        status('الواجهة مفتوحة، لكن محرك التحليل لم يكتمل تحميله.',true);
+        const signal=$('satiMainSignal');
+        if(signal)signal.textContent='تعذر تشغيل المحرك: وحدة التحليل الأساسية غير متاحة. أعد تحميل الصفحة.';
+        return;
+      }
+
+      busy=true;
+      status('جارٍ تهيئة محرك الساطي وتحليل السوق…');
+      Promise.resolve()
+        .then(()=>terminal.refreshAll())
+        .catch(error=>{
+          const message=String(error?.message||error||'خطأ غير معروف');
+          status('تعذر تشغيل المحرك',true);
+          const signal=$('satiMainSignal');
+          if(signal)signal.textContent='سبب التعطل: '+message;
+        })
+        .finally(()=>{busy=false;});
+    }
+
+    function closePanel(){
+      const overlay=$('satiOverlay');
+      if(overlay){
+        overlay.classList.remove('open');
+        overlay.setAttribute('aria-hidden','true');
+      }
+      $('satiOpen')?.setAttribute('aria-expanded','false');
+      if(document.body)document.body.style.overflow=previousOverflow;
+    }
+
+    function captureClick(event){
+      const target=event.target instanceof Element?event.target:event.target?.parentElement;
+      if(!target)return;
+      if(target.closest('#satiOpen')){
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        previousOverflow=document.body?.style.overflow||'';
+        openPanel();
+        return;
+      }
+      if(target.closest('#satiClose')){
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closePanel();
+        return;
+      }
+      const overlay=$('satiOverlay');
+      if(overlay&&event.target===overlay){
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closePanel();
+      }
+    }
+
+    document.addEventListener('click',captureClick,true);
+    document.addEventListener('keydown',event=>{
+      if(event.key==='Escape')closePanel();
+    });
+    $('satiOpen')?.setAttribute('aria-expanded','false');
+    window.__SATI_LAUNCHER__={open:openPanel,close:closePanel};
+  }
+
   function init(){
     const content=document.getElementById('satiContent');
     if(!content||document.getElementById('satiCosmicHero'))return;
@@ -65,6 +159,8 @@
     });
     sync();
   }
+
+  installLauncher();
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});
   else init();
 })();
