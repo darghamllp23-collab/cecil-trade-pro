@@ -55,13 +55,13 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
             <label class="sati-muted" for="satiCloudPassword">كلمة المرور</label>
             <input id="satiCloudPassword" type="password" autocomplete="current-password" minlength="8" placeholder="8 أحرف على الأقل" style="width:100%;padding:11px;border-radius:8px;border:1px solid #334155;background:#0b1220;color:#e5edf7">
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button id="satiCloudLogin" type="button" class="sati-action">تسجيل الدخول</button>
-              <button id="satiCloudSignup" type="button" class="sati-action">إنشاء حساب</button>
+              <button id="satiCloudLogin" type="button" style="padding:9px 14px;border-radius:8px;border:1px solid #b88a32;background:#c79b42;color:#16120a;font-weight:700">تسجيل الدخول</button>
+              <button id="satiCloudSignup" type="button" style="padding:9px 14px;border-radius:8px;border:1px solid #40536b;background:#182435;color:#e5edf7;font-weight:700">إنشاء حساب</button>
             </div>
           </div>
           <div id="satiCloudAccountActions" style="display:none;gap:8px;flex-wrap:wrap;margin-top:12px">
-            <button id="satiCloudSync" type="button" class="sati-action">مزامنة الآن</button>
-            <button id="satiCloudLogout" type="button" class="sati-action">تسجيل الخروج</button>
+            <button id="satiCloudSync" type="button" style="padding:9px 14px;border-radius:8px;border:1px solid #b88a32;background:#c79b42;color:#16120a;font-weight:700">مزامنة الآن</button>
+            <button id="satiCloudLogout" type="button" style="padding:9px 14px;border-radius:8px;border:1px solid #40536b;background:#182435;color:#e5edf7;font-weight:700">تسجيل الخروج</button>
           </div>
         </div>
         <div class="sati-grid">
@@ -208,8 +208,14 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
   }
 
   async function refreshAuth() {
-    const { data: { user }, error } = await client.auth.getUser();
-    if (error) throw error;
+    const { data: { session }, error: sessionError } = await client.auth.getSession();
+    if (sessionError) throw sessionError;
+    let user = null;
+    if (session) {
+      const { data, error } = await client.auth.getUser();
+      if (error) throw error;
+      user = data.user;
+    }
     const loggedIn = !!user;
     const form = $('satiCloudAuthForm');
     const actions = $('satiCloudAccountActions');
