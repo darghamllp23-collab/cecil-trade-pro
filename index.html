@@ -10885,7 +10885,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  function showTab(name){document.querySelectorAll('#satiTabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));document.querySelectorAll('.sati-pane').forEach(p=>p.classList.toggle('active',p.dataset.pane===name));if(name==='journal')renderAccount();if(name==='radar')renderExternalIntel()}
  async function refreshAll(){const a=await refreshAI();$('satiBalanceInput').value=account.balance||10000;try{await runMTF()}catch(e){lastMTFConsensus=null;$('satiMTFSummary').textContent='تعذر إكمال توافق الفريمات: '+e.message}try{await refreshChartOrderFlow()}catch(e){}buildSatiConfluence(a);try{renderRisk()}catch(e){}renderAccount();return a}
  function bind(){
-  document.querySelectorAll('#satiOpen').forEach(btn=>{if(btn.__satiOpenBound)return;btn.__satiOpenBound=true;btn.addEventListener('click',openPanel)});$('satiClose').addEventListener('click',closePanel);$('satiRefresh').addEventListener('click',()=>refreshAll().catch(e=>{setTop(e.message,false)}));$('satiOverlay').addEventListener('click',e=>{if(e.target===$('satiOverlay'))closePanel()});
+  document.querySelectorAll('#satiOpen').forEach(btn=>{if(btn.__satiOpenBound)return;btn.__satiOpenBound=true;btn.addEventListener('click',openPanel)});const closeButton=$('satiClose');if(closeButton&&!closeButton.__satiCloseBound){closeButton.__satiCloseBound=true;closeButton.addEventListener('click',closePanel);}$('satiRefresh').addEventListener('click',()=>refreshAll().catch(e=>{setTop(e.message,false)}));$('satiOverlay').addEventListener('click',e=>{if(e.target===$('satiOverlay'))closePanel()});
   $('satiTabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)showTab(b.dataset.tab)});document.querySelectorAll('[data-jump]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.jump)));
   $('satiRunMTF').addEventListener('click',()=>runMTF().catch(e=>$('satiMTFStatus').textContent=e.message));$('satiRunLiq').addEventListener('click',()=>runLiquidity().catch(e=>$('satiLiqStatus').textContent=e.message));$('satiCalcRisk').addEventListener('click',()=>{try{renderRisk()}catch(e){$('satiRiskStatus').textContent=e.message}});
   $('satiPaperBuy').addEventListener('click',()=>{try{openPaper('BUY')}catch(e){$('satiRiskStatus').textContent=e.message}});$('satiPaperSell').addEventListener('click',()=>{try{openPaper('SELL')}catch(e){$('satiRiskStatus').textContent=e.message}});$('satiOpenPaper').addEventListener('click',()=>{try{const decision=window.__SATI_CONFLUENCE__?.decision;if(decision!=='BUY'&&decision!=='SELL')throw new Error('قرار الساطي الموحد NO TRADE؛ شروط الدخول غير مكتملة');showTab('manager');renderRisk();openPaper(decision)}catch(e){toast(e.message)}});
@@ -10900,6 +10900,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   document.addEventListener('keydown',e=>{if(e.key==='Escape')closePanel()});
  }
  function boot(){account=read(KEYS.account,{balance:10000,initial:10000});journal=read(KEYS.journal,[]);trades=read(KEYS.trades,[]);$('satiBalanceInput').value=account.balance||10000;bind();renderAccount();renderExternalIntel();syncChartLevels();window.__SATI_REFRESH_CHART_FLOW__=refreshChartOrderFlow;refreshChartOrderFlow().catch(()=>{});if(orderFlowTimer)clearInterval(orderFlowTimer);orderFlowTimer=setInterval(()=>refreshChartOrderFlow().catch(()=>{}),30000);if(monitorTimer)clearInterval(monitorTimer);monitorTimer=setInterval(()=>monitorPaperTrades().catch(()=>{}),15000);if(quoteMonitorTimer)clearInterval(quoteMonitorTimer);quoteMonitorTimer=setInterval(()=>monitorPaperQuotes().catch(()=>{}),5000);setTop('جاهز للاتصال',true)}
+ const openButton=$('satiOpen');if(openButton&&!openButton.__satiOpenBound){openButton.__satiOpenBound=true;openButton.addEventListener('click',openPanel);}const closeButton=$('satiClose');if(closeButton&&!closeButton.__satiCloseBound){closeButton.__satiCloseBound=true;closeButton.addEventListener('click',closePanel);}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
  window.__SATI_TERMINAL__={refreshAll,runMTF,runLiquidity,runBacktest,scanMarkets,runRadar,getBars,currentSym,currentTf,NAMES};
 })();
@@ -10911,7 +10912,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <script src="/market-pulse.js" defer></script>
 <script src="/sati-tradingview.js" defer></script>
 <script src="/sati-trade-expert.js" defer></script>
-<script type="module" src="/sati-cloud-memory.js"></script>
+<script type="module" src="/sati-cloud-memory.js" async></script>
 <script src="/sati-cosmic-ui.js" defer></script>
 </body>
 </html>
