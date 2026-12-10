@@ -230,8 +230,8 @@ async function goldSpotQuoteBase() {
   }
 }
 async function goldSpotQuote() {
-  const quote = await goldSpotQuoteBase();
-  return attachBinanceGoldReference(quote);
+  // Keep optional PAXG reference calls out of the primary XAUUSD quote path.
+  return goldSpotQuoteBase();
 }
 
 async function goldQuote(interval = '1h') {
@@ -383,8 +383,9 @@ async function goldQuote(interval = '1h') {
   // primary gold analysis wait for a second historical-provider request.
   return {
     symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce',
-    source: 'Gold API XAU/USD spot', freshness: 'spot_quote_only', fetchedAt: new Date().toISOString(),
-    binanceReference: quoteResult.value.binanceReference || null,
+    source: quoteResult.value.source || 'XAUUSD spot provider', freshness: quoteResult.value.freshness || 'spot_quote_only',
+    fetchedAt: quoteResult.value.fetchedAt || new Date().toISOString(),
+    binanceReference: null,
     alignment,
     analysisAlignment,
     analysisStatus: technical ? 'ok' : 'unavailable',
