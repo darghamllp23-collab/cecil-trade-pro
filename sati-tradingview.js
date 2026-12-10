@@ -606,8 +606,27 @@
     mountSatiOrbit();
   }
 
-  // Independent launcher guard: keep the Sati entry point usable even if the legacy
-  // terminal bind sequence fails before attaching its button listener.
+  // Wait for the terminal API instead of treating a short startup race as a fatal error.
+  function waitForSatiTerminal(timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      const startedAt = Date.now();
+      function check() {
+        const api = window.__SATI_TERMINAL__;
+        if (api && typeof api.refreshAll === 'function' && typeof api.getBars === 'function') {
+          resolve(api);
+          return;
+        }
+        if (Date.now() - startedAt >= timeoutMs) {
+          reject(new Error('تعذر تهيئة محرك بيانات الساطي خلال 15 ثانية. تحقق من تحميل ملفات المنصة ثم حدّث الصفحة.'));
+          return;
+        }
+        window.setTimeout(check, 100);
+      }
+      check();
+    });
+  }
+
+  // Independent launcher guard: the overlay remains usable while the data engine initializes.
   if (!document.__cecilSatiLauncherGuard) {
     document.__cecilSatiLauncherGuard = true;
     document.addEventListener('click', function (event) {
@@ -621,20 +640,20 @@
       if (!overlay) return;
       overlay.classList.add('open');
       overlay.setAttribute('aria-hidden', 'false');
+      if (overlay.dataset.satiLaunching === '1') return;
+      overlay.dataset.satiLaunching = '1';
       const status = document.getElementById('satiTopStatus');
-      const api = window.__SATI_TERMINAL__;
-      if (api && typeof api.refreshAll === 'function') {
-        if (status) status.textContent = 'جارٍ تشغيل الساطي وتحليل السوق…';
-        Promise.resolve().then(() => api.refreshAll()).catch(error => {
-          if (status) status.textContent = 'تعذر التحديث: ' + (error && error.message ? error.message : 'خطأ غير معروف');
-          const signal = document.getElementById('satiMainSignal');
-          if (signal) signal.textContent = error && error.message ? error.message : 'تعذر تشغيل التحليل.';
-        });
-      } else {
-        if (status) status.textContent = 'واجهة الساطي فُتحت، لكن محرك التحليل لم يكتمل تحميله.';
-        const signal = document.getElementById('satiMainSignal');
-        if (signal) signal.textContent = 'محرك التحليل غير جاهز؛ أعد تحميل الصفحة بعد لحظات.';
-      }
+      const signal = document.getElementById('satiMainSignal');
+      if (status) status.textContent = 'جارٍ تهيئة محرك الساطي…';
+      if (signal) signal.textContent = 'يتم الاتصال بمحرك البيانات وتحميل الشموع…';
+      waitForSatiTerminal(15000)
+        .then(function (api) { return api.refreshAll(); })
+        .catch(function (error) {
+          const message = error && error.message ? error.message : 'تعذر تشغيل التحليل.';
+          if (status) status.textContent = 'تعذر تشغيل الساطي: ' + message;
+          if (signal) signal.textContent = message;
+        })
+        .finally(function () { delete overlay.dataset.satiLaunching; });
     }, true);
   }
 
