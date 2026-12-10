@@ -67,3 +67,12 @@
 @keyframes satiSignal{0%,100%{transform:scale(.7);opacity:.5}50%{transform:scale(1.5);opacity:1}}
 @media(max-width:760px){.sati-cosmic-hero{grid-template-columns:1fr;gap:4px;padding:17px;min-height:0}.sati-cosmic-art{min-height:190px;grid-row:1}.sati-cosmic-core{width:94px;height:94px}.sati-cosmic-orbit.o1{width:190px;height:80px}.sati-cosmic-orbit.o2{width:210px;height:105px}.sati-cosmic-orbit.o3{width:160px;height:160px}.sati-cosmic-copy{grid-row:2}.sati-cosmic-title{font-size:29px}.sati-cosmic-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.sati-cosmic-metrics{gap:6px}.sati-cosmic-metric{padding:9px}.sati-cosmic-actions button{flex:1}}
 @media(prefers-reduced-motion:reduce){.sati-cosmic-orbit,.sati-cosmic-core,.sati-cosmic-signal{animation:none!important}}
+
+/* Selected command-center artwork */
+.sati-cosmic-hero{background-image:linear-gradient(90deg,rgba(5,11,20,.94) 0%,rgba(5,11,20,.78) 42%,rgba(5,11,20,.28) 100%),linear-gradient(0deg,rgba(5,11,20,.42),rgba(5,11,20,.10)),url('/sati-command-center.jpg')!important;background-size:cover!important;background-position:center 48%!important;border-color:rgba(90,220,231,.32)!important;box-shadow:0 22px 65px rgba(0,0,0,.45),0 0 45px rgba(43,190,211,.10)!important}
+.sati-cosmic-art{filter:drop-shadow(0 0 20px rgba(69,222,229,.18))}
+.sati-cosmic-core{background:radial-gradient(circle at 34% 27%,#e8ffff 0%,#70f3ee 9%,#218c9b 28%,#123f5b 55%,#071624 78%)!important;box-shadow:0 0 28px rgba(76,229,236,.75),0 0 72px rgba(48,193,205,.34),inset -12px -15px 25px rgba(0,0,0,.65),inset 5px 4px 16px rgba(255,255,255,.32)!important}
+.sati-cosmic-orbit.o1{border-color:rgba(80,237,232,.65)!important;box-shadow:0 0 22px rgba(76,225,224,.16)}
+.sati-cosmic-orbit.o2{border-color:rgba(255,176,83,.72)!important;box-shadow:0 0 24px rgba(255,166,73,.18)}
+.sati-cosmic-orbit.o3{border-color:rgba(170,142,255,.4)!important}
+@media(max-width:760px){.sati-cosmic-hero{background-position:58% center!important;background-image:linear-gradient(180deg,rgba(5,11,20,.42),rgba(5,11,20,.91) 50%,rgba(5,11,20,.96)),url('/sati-command-center.jpg')!important}.sati-cosmic-art{filter:drop-shadow(0 0 20px rgba(69,222,229,.22))}}
