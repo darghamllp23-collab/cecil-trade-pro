@@ -10700,7 +10700,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    const sym=lastAnalysisSym||currentSym();
    if(!COINS.includes(sym))throw new Error('الأصل غير مدعوم في الحساب التجريبي');
    if(trades.some(t=>t.sym===sym&&t.status==='OPEN'))throw new Error('لديك صفقة مفتوحة على هذا الأصل؛ أغلقها قبل فتح أخرى');
-   const p=getRiskPlan(side),flow=window.__SATI_ORDERFLOW__,conf=window.__SATI_CONFLUENCE__,t={id:now()+Math.random(),sym,side,entry:p.entry,qty:p.qty,stop:p.stop,target:p.target,riskMoney:p.actualRisk,openedAt:now(),entryBar:lastAnalysis.bar,tf:lastAnalysisTf||currentTf(),status:'OPEN',entryFee:p.notional*.001,learningSnapshot:{signal:lastAnalysis.signal,bull:lastAnalysis.bull,bear:lastAnalysis.bear,rsi:lastAnalysis.rsi,atr:lastAnalysis.atr,mtfOk:!!conf?.mtfOk,liqOk:!!conf?.liqOk,confluenceScore:conf?.score??null,flowFresh:!!conf?.flowFresh,tf:lastAnalysisTf||currentTf(),reasons:(lastAnalysis.reasons||[]).slice(0,8)}};
+   const p=getRiskPlan(side),flow=window.__SATI_ORDERFLOW__,conf=window.__SATI_CONFLUENCE__,t={id:now()+Math.random(),sym,side,entry:p.entry,qty:p.qty,stop:p.stop,target:p.target,riskMoney:p.actualRisk,openedAt:now(),entryBar:lastAnalysis.bar,tf:lastAnalysisTf||currentTf(),status:'OPEN',entryFee:p.notional*.001,learningSnapshot:{signal:lastAnalysis.signal,bull:lastAnalysis.bull,bear:lastAnalysis.bear,rsi:lastAnalysis.rsi,atr:lastAnalysis.atr,mtfOk:!!conf?.mtfOk,liqOk:!!conf?.liqOk,confluenceScore:conf?.score??null,flowFresh:!!conf?.flowFresh,tf:lastAnalysisTf||currentTf(),reasons:(lastAnalysis.reasons||[]).slice(0,8),entryPrice:lastAnalysis.last,entryTime:now(),ema20:lastAnalysis.e20,ema50:lastAnalysis.e50,macdHist:lastAnalysis.hist,volRatio:lastAnalysis.volRatio,entryCandle:lastAnalysis.barObj?{o:lastAnalysis.barObj.o,h:lastAnalysis.barObj.h,l:lastAnalysis.barObj.l,c:lastAnalysis.barObj.c,t:lastAnalysis.barObj.t}:null,structure:{sweepHigh:!!lastAnalysis.structure?.sweepHigh,sweepLow:!!lastAnalysis.structure?.sweepLow,sweptHigh:!!lastAnalysis.structure?.sweptHigh,sweptLow:!!lastAnalysis.structure?.sweptLow,bosUp:!!lastAnalysis.structure?.bosUp,bosDown:!!lastAnalysis.structure?.bosDown,fvgUp:!!lastAnalysis.structure?.fvgUp,fvgDown:!!lastAnalysis.structure?.fvgDown}}};
    trades.unshift(t);
    if(!write(KEYS.trades,trades)){trades.shift();throw new Error('تعذر حفظ الصفقة في ذاكرة المتصفح؛ لم يتم فتحها. أفرغ مساحة التخزين ثم أعد المحاولة.');}syncChartLevels();
    const journalSaved=addJournal(sym,'فتح صفقة تجريبية',side+' @ '+fmt(p.entry,6)+' · الكمية '+fmt(p.qty,6));window.dispatchEvent(new CustomEvent('sati:trade-opened',{detail:{trade:t}}));
@@ -10709,12 +10709,12 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   if(!lastAnalysis||!lastBars)throw new Error('قم بتحديث التحليل أولاً');const sym=lastAnalysisSym||currentSym();if(!COINS.includes(sym))throw new Error('الأصل غير مدعوم في الحساب التجريبي');if(trades.some(t=>t.sym===sym&&t.status==='OPEN'))throw new Error('لديك صفقة مفتوحة على هذا الأصل؛ أغلقها قبل فتح أخرى');
   const p=getRiskPlan(side),t={id:now()+Math.random(),sym,side,entry:p.entry,qty:p.qty,stop:p.stop,target:p.target,riskMoney:p.actualRisk,openedAt:now(),entryBar:lastAnalysis.bar,tf:lastAnalysisTf||currentTf(),status:'OPEN',entryFee:p.notional*.001};trades.unshift(t);write(KEYS.trades,trades);addJournal(sym,'فتح صفقة تجريبية',side+' @ '+fmt(p.entry,6)+' · الكمية '+fmt(p.qty,6));toast('تم فتح صفقة تجريبية');
  }
-  function closePaper(id,price,reason){
+  function closePaper(id,price,reason,learningContext){
    const t=trades.find(x=>x.id===id&&x.status==='OPEN');if(!t)return;
    const exit=+price;if(!(exit>0))throw new Error('سعر الإغلاق غير صالح');
    const before=Object.assign({},t),balanceBefore=account.balance;
    const gross=(t.side==='BUY'?exit-t.entry:t.entry-exit)*t.qty,exitFee=exit*t.qty*.001,net=gross-(t.entryFee||0)-exitFee;
-   t.status='CLOSED';t.exit=exit;t.closedAt=now();t.reason=reason||'إغلاق يدوي';t.pnl=net;
+   t.status='CLOSED';t.exit=exit;t.closedAt=now();t.reason=reason||'إغلاق يدوي';t.pnl=net;const observed=Array.isArray(learningContext?.bars)?learningContext.bars:[],riskDistance=Math.abs(t.entry-t.stop),favorable=observed.map(b=>t.side==='BUY'?b.h-t.entry:t.entry-b.l),adverse=observed.map(b=>t.side==='BUY'?t.entry-b.l:b.h-t.entry);t.learningOutcome={exitSource:learningContext?.source||'manual_or_quote',observedBars:observed.length,elapsedMs:Math.max(0,t.closedAt-(+t.openedAt||t.closedAt)),mfeR:riskDistance>0&&observed.length?Math.max(0,...favorable)/riskDistance:null,maeR:riskDistance>0&&observed.length?Math.max(0,...adverse)/riskDistance:null,exitPrice:exit,exitReason:t.reason};
    account.balance=(+account.balance||10000)+net;
    const tradesSaved=write(KEYS.trades,trades),balanceSaved=tradesSaved&&write(KEYS.account,account);
    if(!tradesSaved||!balanceSaved){
@@ -10730,7 +10730,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   }
  async function checkPaperExits(sym,bars,tf){
   const active=trades.filter(t=>t.status==='OPEN'&&t.sym===sym);if(!active.length)return;
-  for(const t of active){const later=bars.filter(b=>b.t>Math.floor(t.entryBar));for(const b of later){let exit=null,why='';if(t.side==='BUY'){const hitS=b.l<=t.stop,hitT=b.h>=t.target;if(hitS){exit=t.stop;why=hitT?'وقف وهدف في نفس الشمعة — احتساب الوقف أولاً':'وقف الخسارة'}else if(hitT){exit=t.target;why='تحقق الهدف'}}else{const hitS=b.h>=t.stop,hitT=b.l<=t.target;if(hitS){exit=t.stop;why=hitT?'وقف وهدف في نفس الشمعة — احتساب الوقف أولاً':'وقف الخسارة'}else if(hitT){exit=t.target;why='تحقق الهدف'}}if(exit){closePaper(t.id,exit,why);break}}}
+  for(const t of active){const later=bars.filter(b=>b.t>Math.floor(t.entryBar));for(let j=0;j<later.length;j++){const b=later[j];let exit=null,why='';if(t.side==='BUY'){const hitS=b.l<=t.stop,hitT=b.h>=t.target;if(hitS){exit=t.stop;why=hitT?'وقف وهدف في نفس الشمعة — احتساب الوقف أولاً':'وقف الخسارة'}else if(hitT){exit=t.target;why='تحقق الهدف'}}else{const hitS=b.h>=t.stop,hitT=b.l<=t.target;if(hitS){exit=t.stop;why=hitT?'وقف وهدف في نفس الشمعة — احتساب الوقف أولاً':'وقف الخسارة'}else if(hitT){exit=t.target;why='تحقق الهدف'}}if(exit){closePaper(t.id,exit,why,{source:'ohlc',bars:later.slice(0,j+1)});break}}}
  }
 
  function syncChartLevels(){
@@ -10790,7 +10790,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    const helper=window.SatiPaperAccounting;
    for(const t of trades.filter(x=>x.status==='OPEN'&&x.sym===sym)){
     const trigger=helper&&typeof helper.quoteExit==='function'?helper.quoteExit(t,price):null;
-    if(trigger)closePaper(t.id,trigger.price,trigger.reason);
+    if(trigger)closePaper(t.id,trigger.price,trigger.reason,{source:'live-quote'});
    }
   }
   async function monitorPaperQuotes(){
@@ -10894,7 +10894,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   $('satiEnableNotify').addEventListener('click',async()=>{if(!('Notification'in window)){$('satiScannerStatus').textContent='المتصفح لا يدعم إشعارات النظام.';return}const p=await Notification.requestPermission();$('satiScannerStatus').textContent=p==='granted'?'تم تفعيل إشعارات المتصفح.':'لم يتم منح إذن الإشعارات.'});
   $('satiRunRadar').addEventListener('click',()=>runRadar().catch(e=>$('satiRadarStatus').textContent=e.message));$('satiRefreshJournal').addEventListener('click',renderAccount);
   $('satiResetAccount').addEventListener('click',()=>{if(!confirm('إعادة الحساب التجريبي إلى 10,000 USDT؟ سيبقى سجل التداول محفوظاً.'))return;account={balance:10000,initial:10000};write(KEYS.account,account);renderAccount()});
-  $('satiOpenTrades').addEventListener('click',async e=>{const b=e.target.closest('[data-close-trade]');if(!b)return;const t=trades.find(x=>String(x.id)===b.dataset.closeTrade);if(!t)return;try{const bars=await getBars(t.sym,currentTf(),true);closePaper(t.id,bars[bars.length-1].c,'إغلاق يدوي')}catch(x){toast(x.message)}});
+  $('satiOpenTrades').addEventListener('click',async e=>{const b=e.target.closest('[data-close-trade]');if(!b)return;const t=trades.find(x=>String(x.id)===b.dataset.closeTrade);if(!t)return;try{const bars=await getBars(t.sym,currentTf(),true);closePaper(t.id,bars[bars.length-1].c,'إغلاق يدوي',{source:'manual',bars:bars.filter(b=>b.t>Math.floor(t.entryBar))})}catch(x){toast(x.message)}});
   $('satiBalanceInput').addEventListener('change',()=>{const n=+$('satiBalanceInput').value;if(n>=10){account.balance=n;write(KEYS.account,account);renderAccount()}});
   document.addEventListener('keydown',e=>{if(e.key==='Escape')closePanel()});
  }
