@@ -884,6 +884,25 @@ body.light .auto-sel select,body.light .auto-chk{background:#fff;border-color:rg
     display: none !important;
   }
 </style>
+
+<style id="cecil-user-selected-cleanup">
+  /* User-selected UI removals only. Keep all underlying chart, trading and Sati logic/data intact. */
+  #btnSess,
+  #btnSnap,
+  #btnCmp,
+  #btnMini,
+  #btnCalc,
+  #btnShare,
+  #mini,
+  .tabs button[data-tab="calc"],
+  #pane-calc,
+  .tabs button[data-tab="otc"],
+  #pane-otc,
+  .tabs button[data-tab="ab"],
+  #pane-ab {
+    display: none !important;
+  }
+</style>
 </head>
 <body>
 
