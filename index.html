@@ -10639,7 +10639,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    for(let i=0;i<bars.length;i++){const d=footprint[i];if(d&&d.buy+d.sell>0)cumulative+=d.buy-d.sell;cvd[i]=cumulative}
     const nowAt=now(),tapeAge=latestTapeAt>0?nowAt-latestTapeAt:Infinity,tapeFresh=Array.isArray(tape)&&tape.length>0&&tapeAge>=-5000&&tapeAge<=90000;
     const bookValid=!!(book&&Array.isArray(book.bids)&&Array.isArray(book.asks));
-    window.__SATI_ORDERFLOW__={sym,tf,at:nowAt,lastTapeAt:latestTapeAt,buyUsd,sellUsd,buyCount,sellCount,bidWalls,askWalls,footprint,cvd,bookOk:bookValid,tapeOk:tapeFresh,bookError:
+    window.__SATI_ORDERFLOW__={sym,tf,at:nowAt,lastTapeAt:latestTapeAt,buyUsd,sellUsd,buyCount,sellCount,bidWalls,askWalls,footprint,cvd,bookOk:bookValid,tapeOk:tapeFresh,bookError:bookValid?null:(isGold?'دفتر أوامر الذهب غير متاح في هذا المصدر':'تعذر تحميل دفتر الأوامر')};
    if(window.__chart)window.__chart.draw();
   }catch(e){window.__SATI_ORDERFLOW__={sym,tf,at:now(),buyUsd:null,sellUsd:null,bidWalls:[],askWalls:[],footprint:[],cvd:[],error:e.message};if(window.__chart)window.__chart.draw()}
   finally{orderFlowBusy=false}
