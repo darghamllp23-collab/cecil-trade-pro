@@ -1,0 +1,69 @@
+
+/* SATI Cosmic Intelligence UI — additive skin; preserves the existing trading engine */
+#satiShell{background:#070b14!important;border:1px solid rgba(108,133,190,.3)!important;box-shadow:0 28px 100px rgba(0,0,0,.72),0 0 80px rgba(77,91,210,.10)!important;color:#e8efff!important}
+#satiHead{background:linear-gradient(110deg,#10182a,#0a1020 58%,#17102a)!important;border-bottom:1px solid rgba(115,139,207,.22)!important}
+#satiHead>span:first-child{color:#91a8ff;text-shadow:0 0 18px #7389ff}
+#satiHead strong{letter-spacing:.2px}
+#satiTabs{background:#090f1d!important;border-bottom:1px solid rgba(115,139,207,.18)!important;overflow-x:auto;scrollbar-width:none}
+#satiTabs::-webkit-scrollbar{display:none}
+#satiTabs button{white-space:nowrap;color:#8795b8!important;border-bottom-color:transparent!important}
+#satiTabs button.active{color:#c6d4ff!important;background:linear-gradient(180deg,rgba(100,119,255,.14),transparent)!important;border-bottom:2px solid #8d9eff!important}
+#satiContent{background:radial-gradient(ellipse at 50% 0%,rgba(60,75,153,.12),transparent 46%),#080d18!important}
+.sati-card,.sati-signal,.sati-status,.sati-table-wrap{background:linear-gradient(145deg,rgba(19,29,50,.94),rgba(10,17,31,.96))!important;border:1px solid rgba(111,133,192,.18)!important;border-radius:14px!important;box-shadow:inset 0 1px rgba(255,255,255,.025)}
+.sati-card{color:#e6edff}
+.sati-section{color:#b8c7f4!important;letter-spacing:.25px}
+.sati-btn{border:1px solid rgba(122,145,211,.28)!important;background:rgba(24,34,57,.92)!important;color:#cbd7fa!important;border-radius:10px!important;transition:transform .18s,border-color .18s,box-shadow .18s!important}
+.sati-btn:hover{border-color:rgba(145,164,255,.72)!important;box-shadow:0 0 22px rgba(108,126,255,.14)!important;transform:translateY(-1px)}
+.sati-btn.primary{background:linear-gradient(135deg,#6579ee,#8c65dc)!important;color:#fff!important;border:0!important}
+.sati-btn.danger{background:linear-gradient(135deg,#642d4a,#a33e58)!important;color:#fff!important}
+.sati-badge{background:rgba(85,105,170,.14)!important;color:#c4d0fa!important;border-color:rgba(122,145,211,.25)!important}
+.sati-input,.sati-select{background:#0b1425!important;color:#edf2ff!important;border:1px solid rgba(122,145,211,.28)!important;border-radius:9px!important}
+.sati-table th{background:#17223a!important;color:#bfcdf2!important}
+.sati-table td{color:#dce5ff!important}
+.sati-table th,.sati-table td{border-bottom-color:rgba(112,133,188,.16)!important}
+.sati-cosmic-hero{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:minmax(230px,.82fr) minmax(0,1.18fr);gap:clamp(12px,2.5vw,30px);align-items:center;min-height:290px;margin:2px 0 18px;padding:clamp(18px,3vw,30px);border-radius:22px;border:1px solid rgba(126,145,255,.24);background:radial-gradient(ellipse at 20% 48%,rgba(83,83,208,.2),transparent 40%),radial-gradient(ellipse at 82% 5%,rgba(38,165,210,.13),transparent 36%),linear-gradient(135deg,#10162a 0%,#090f1e 55%,#130e26 100%);box-shadow:0 22px 55px rgba(0,0,0,.25),inset 0 1px rgba(255,255,255,.035)}
+.sati-cosmic-hero:before,.sati-cosmic-hero:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1}
+.sati-cosmic-hero:before{opacity:.24;background-image:radial-gradient(1px 1px at 10% 20%,#fff 99%,transparent),radial-gradient(1px 1px at 30% 75%,#b9c7ff 99%,transparent),radial-gradient(1px 1px at 68% 25%,#fff 99%,transparent),radial-gradient(1px 1px at 91% 65%,#a9baff 99%,transparent),radial-gradient(1px 1px at 52% 89%,#fff 99%,transparent);background-size:180px 150px}
+.sati-cosmic-hero:after{background:linear-gradient(90deg,transparent,rgba(115,131,255,.06),transparent);transform:skewY(-12deg);top:60%;height:1px}
+.sati-cosmic-art{position:relative;display:grid;place-items:center;min-height:235px;perspective:700px}
+.sati-cosmic-orbit{position:absolute;border:1px solid rgba(131,153,255,.38);border-radius:50%;transform:rotate(-24deg);box-shadow:0 0 22px rgba(113,128,255,.08),inset 0 0 18px rgba(111,128,255,.05)}
+.sati-cosmic-orbit.o1{width:220px;height:94px;animation:satiOrbit 18s linear infinite}
+.sati-cosmic-orbit.o2{width:250px;height:126px;transform:rotate(58deg);border-color:rgba(73,205,232,.32);animation:satiOrbit 25s linear infinite reverse}
+.sati-cosmic-orbit.o3{width:184px;height:184px;transform:rotate(72deg);border-style:dashed;border-color:rgba(166,126,255,.28);animation:satiOrbit 32s linear infinite}
+.sati-cosmic-core{position:relative;width:116px;height:116px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 34% 27%,#d4dcff 0%,#899cff 9%,#5c68d8 22%,#292b70 48%,#111936 70%,#080e1b 100%);box-shadow:0 0 25px rgba(127,139,255,.75),0 0 65px rgba(98,90,238,.38),inset -12px -15px 25px rgba(0,0,0,.65),inset 5px 4px 16px rgba(255,255,255,.32);animation:satiCorePulse 4.5s ease-in-out infinite}
+.sati-cosmic-core:before{content:"";position:absolute;inset:-11px;border-radius:50%;border:1px solid rgba(148,162,255,.38);box-shadow:0 0 24px rgba(121,136,255,.25)}
+.sati-cosmic-core:after{content:"";position:absolute;inset:18px;border-radius:50%;border:1px solid rgba(194,205,255,.2);filter:blur(.2px)}
+.sati-core-label{position:relative;z-index:2;text-align:center;color:#f3f5ff;font-size:13px;font-weight:900;letter-spacing:1.8px;text-shadow:0 0 12px #b9c3ff}
+.sati-cosmic-planet{position:absolute;width:21px;height:21px;border-radius:50%;background:radial-gradient(circle at 30% 25%,#f6fbff,#65d7e7 18%,#28628f 55%,#0b1c3c 100%);box-shadow:0 0 15px rgba(86,218,238,.75)}
+.sati-cosmic-planet.p1{top:23%;left:19%;width:17px;height:17px}
+.sati-cosmic-planet.p2{right:13%;bottom:23%;width:25px;height:25px;background:radial-gradient(circle at 30% 25%,#fff0dc,#e2b66d 20%,#98653e 62%,#35213c 100%);box-shadow:0 0 18px rgba(226,182,109,.6)}
+.sati-cosmic-planet.p3{right:21%;top:16%;width:12px;height:12px;background:radial-gradient(circle at 30% 25%,#f2e8ff,#b17bff 30%,#4a2a89 70%);box-shadow:0 0 13px rgba(177,123,255,.8)}
+.sati-cosmic-signal{position:absolute;width:7px;height:7px;border-radius:50%;background:#7af1d1;box-shadow:0 0 15px #7af1d1;animation:satiSignal 2.8s ease-in-out infinite}
+.sati-cosmic-copy{position:relative;z-index:1;min-width:0}
+.sati-cosmic-kicker{display:flex;align-items:center;gap:8px;color:#9daeff;font-size:10px;font-weight:900;letter-spacing:2px}
+.sati-cosmic-live{width:7px;height:7px;border-radius:50%;background:#5ce0b0;box-shadow:0 0 12px #5ce0b0}
+.sati-cosmic-title{font-size:clamp(25px,4vw,42px);line-height:1.12;font-weight:950;margin:12px 0 8px;color:#f0f3ff;letter-spacing:-.7px}
+.sati-cosmic-title em{font-style:normal;color:#9caaff;text-shadow:0 0 22px rgba(125,140,255,.4)}
+.sati-cosmic-sub{font-size:12px;line-height:1.9;color:#9caacb;max-width:540px}
+.sati-cosmic-state{display:inline-flex;align-items:center;gap:7px;margin-top:13px;padding:7px 11px;border-radius:30px;background:rgba(99,119,220,.13);border:1px solid rgba(131,149,245,.25);font-size:11px;color:#cbd5ff}
+.sati-cosmic-state .state-dot{width:7px;height:7px;border-radius:50%;background:#9baaff;box-shadow:0 0 10px currentColor}
+.sati-cosmic-state.is-ready .state-dot{background:#5ce0b0;color:#5ce0b0}
+.sati-cosmic-state.is-error .state-dot{background:#ff7f98;color:#ff7f98}
+.sati-cosmic-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:17px}
+.sati-cosmic-metric{min-width:0;padding:10px 11px;border:1px solid rgba(128,146,215,.16);border-radius:12px;background:rgba(9,15,29,.62)}
+.sati-cosmic-metric small{display:block;color:#8291b6;font-size:9px;margin-bottom:5px}
+.sati-cosmic-metric b{display:block;color:#e3eaff;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sati-cosmic-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.sati-cosmic-actions button{border:1px solid rgba(137,154,244,.28);border-radius:9px;background:rgba(93,109,202,.13);color:#dce3ff;padding:8px 11px;font:700 11px inherit;cursor:pointer}
+.sati-cosmic-actions button.primary{background:linear-gradient(135deg,#6579ee,#8c65dc);border:0;color:white}
+.sati-cosmic-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:0 0 17px}
+.sati-cosmic-tile{display:flex;align-items:center;gap:9px;min-width:0;padding:12px;border-radius:13px;background:linear-gradient(145deg,rgba(18,29,50,.95),rgba(10,16,30,.95));border:1px solid rgba(112,135,205,.18);color:#b9c8ef;text-align:right;cursor:pointer}
+.sati-cosmic-tile:hover{border-color:rgba(142,160,255,.6);transform:translateY(-1px)}
+.sati-cosmic-tile .tile-icon{display:grid;place-items:center;flex:0 0 32px;height:32px;border-radius:10px;background:rgba(115,132,245,.13);font-size:16px}
+.sati-cosmic-tile b{display:block;font-size:11px;color:#e1e8ff}
+.sati-cosmic-tile small{display:block;color:#8190b4;font-size:9px;margin-top:3px}
+@keyframes satiOrbit{to{rotate:360deg}}
+@keyframes satiCorePulse{0%,100%{transform:scale(.98);filter:brightness(.95)}50%{transform:scale(1.045);filter:brightness(1.16)}}
+@keyframes satiSignal{0%,100%{transform:scale(.7);opacity:.5}50%{transform:scale(1.5);opacity:1}}
+@media(max-width:760px){.sati-cosmic-hero{grid-template-columns:1fr;gap:4px;padding:17px;min-height:0}.sati-cosmic-art{min-height:190px;grid-row:1}.sati-cosmic-core{width:94px;height:94px}.sati-cosmic-orbit.o1{width:190px;height:80px}.sati-cosmic-orbit.o2{width:210px;height:105px}.sati-cosmic-orbit.o3{width:160px;height:160px}.sati-cosmic-copy{grid-row:2}.sati-cosmic-title{font-size:29px}.sati-cosmic-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.sati-cosmic-metrics{gap:6px}.sati-cosmic-metric{padding:9px}.sati-cosmic-actions button{flex:1}}
+@media(prefers-reduced-motion:reduce){.sati-cosmic-orbit,.sati-cosmic-core,.sati-cosmic-signal{animation:none!important}}
