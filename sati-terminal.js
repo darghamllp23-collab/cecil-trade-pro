@@ -746,7 +746,7 @@
    const source=(t.legacyDetails?.bot?'بوت '+t.legacyDetails.bot:(t.legacyDetails?.source??t.source??t.bot??'—'))+(t.legacyDetails?.leverage?' · '+t.legacyDetails.leverage+'x':'');
    return '<tr><td>'+esc(fmtDate(opened))+'</td><td>'+esc(fmtDate(closed))+'</td><td>'+esc(String(sym).toUpperCase())+'</td><td>'+esc(side)+'</td><td>'+esc(t.tf??t.timeframe??'—')+'</td><td>'+esc(entry??'—')+'</td><td>'+esc(exit??'—')+'</td><td>'+esc(t.qty??t.quantity??t.volume??'—')+'</td><td>'+esc(t.stop??t.sl??'—')+'</td><td>'+esc(t.target??t.tp??'—')+'</td><td class="'+cls+'">'+esc(status)+'</td><td class="'+(pnl===null?'':pnl>0.005?'sati-up':pnl< -0.005?'sati-down':'sati-warn')+'">'+esc(pnl===null?'—':pnl.toFixed(4))+'</td><td>'+esc(t.riskMoney??'—')+'</td><td>'+esc(source)+'</td><td>'+esc(t.reason??t.closeReason??'—')+'</td></tr>';
   }).join('');
-  const total=rows.length,closed=rows.filter(t=>String(t.status||'').toUpperCase()==='CLOSED'||t.closedAt!=null||t.exit!=null);
+  const total=rows.length,closed=rows.filter(t=>String(t.status||'').toUpperCase()!=='OPEN'&&(String(t.status||'').toUpperCase()==='CLOSED'||t.closedAt!=null||t.exit!=null));
   const wins=closed.filter(t=>{const p=num(t.pnl??t.netPnl??t.profitLoss);return p!==null&&p>0.005}).length;
   const losses=closed.filter(t=>{const p=num(t.pnl??t.netPnl??t.profitLoss);return p!==null&&p< -0.005}).length;
   const flat=closed.filter(t=>{const p=num(t.pnl??t.netPnl??t.profitLoss);return p!==null&&Math.abs(p)<=0.005}).length;
