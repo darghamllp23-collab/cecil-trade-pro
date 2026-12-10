@@ -84,6 +84,12 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
     }
   }
 
+  function rowTime(row) {
+    const value = row?.closedAt ?? row?.updatedAt ?? row?.cloudUpdatedAt ?? row?.openedAt ?? row?.entryTime ?? row?.createdAt ?? 0;
+    const stamp = typeof value === 'number' ? value : Date.parse(value);
+    return Number.isFinite(stamp) ? stamp : 0;
+  }
+
   function mergeBy(localRows, remoteRows, keyOf) {
     const map = new Map();
     for (const row of remoteRows || []) {
@@ -92,7 +98,20 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
     }
     for (const row of localRows || []) {
       const key = keyOf(row);
-      if (key != null) map.set(String(key), row);
+      if (key == null) continue;
+      const existing = map.get(String(key));
+      if (!existing || rowTime(row) > rowTime(existing)) map.set(String(key), row);
+    }
+    return [...map.values()];
+  }
+
+  function mergeLessons(localRows, remoteRows) {
+    const map = new Map();
+    for (const row of [...(remoteRows || []), ...(localRows || [])]) {
+      if (!row?.rule) continue;
+      const key = String(row.rule);
+      const existing = map.get(key);
+      if (!existing || (+row.count || 0) > (+existing.count || 0)) map.set(key, row);
     }
     return [...map.values()];
   }
@@ -132,7 +151,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
       const cloudRows = await getAllCloudRows(user.id);
 
       const cloudTrades = cloudRows.filter(x => x.record_type === 'trade')
-        .map(x => x.payload?.trade).filter(Boolean);
+        .map(x => x.payload?.trade ? { ...x.payload.trade, cloudUpdatedAt: x.updated_at } : null).filter(Boolean);
       const cloudReports = cloudRows.filter(x => x.record_type === 'trade')
         .map(x => x.payload?.report).filter(Boolean);
       const cloudLessons = cloudRows.filter(x => x.record_type === 'lesson')
@@ -140,7 +159,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
 
       const trades = mergeBy(read(KEYS.trades, []), cloudTrades, x => x.id);
       const reports = mergeBy(read(KEYS.reports, []), cloudReports, x => x.id);
-      const lessons = mergeBy(read(KEYS.lessons, []), cloudLessons, x => x.rule);
+      const lessons = mergeLessons(read(KEYS.lessons, []), cloudLessons);
 
       if (!write(KEYS.trades, trades) || !write(KEYS.reports, reports) || !write(KEYS.lessons, lessons)) {
         throw new Error('مساحة التخزين المحلية غير كافية لاستعادة السجل.');
@@ -149,13 +168,16 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
       const reportById = new Map(reports.map(x => [String(x.id), x]));
       const now = new Date().toISOString();
       const rows = [
-        ...trades.filter(x => x && x.id != null).map(t => ({
-          user_id: user.id,
-          record_type: 'trade',
-          record_key: String(t.id).slice(0, 180),
-          payload: { trade: t, report: reportById.get(String(t.id)) || null },
-          updated_at: now
-        })),
+        ...trades.filter(x => x && x.id != null).map(t => {
+          const syncedTrade = { ...t, cloudUpdatedAt: now };
+          return {
+            user_id: user.id,
+            record_type: 'trade',
+            record_key: String(t.id).slice(0, 180),
+            payload: { trade: syncedTrade, report: reportById.get(String(t.id)) || null },
+            updated_at: now
+          };
+        }),
         ...lessons.filter(x => x && x.rule).map(lesson => ({
           user_id: user.id,
           record_type: 'lesson',
@@ -165,6 +187,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
         }))
       ];
       await upsertRows(rows);
+      for (const trade of trades) trade.cloudUpdatedAt = now;
+      if (!write(KEYS.trades, trades)) throw new Error('تعذر حفظ توقيت المزامنة محلياً.');
       lastSync = Date.now();
       const tradeCount = trades.length;
       const reportCount = reports.length;
@@ -174,6 +198,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
       if ($('satiCloudLessonCount')) $('satiCloudLessonCount').textContent = String(lessonCount);
       setStatus('اكتملت المزامنة: ' + new Date().toLocaleTimeString() + ' · تم تحميل ورفع السجل.');
       if (typeof window.__SATI_TRADE_EXPERT__?.reload === 'function') window.__SATI_TRADE_EXPERT__.reload();
+      window.dispatchEvent(new CustomEvent('sati:cloud-memory-synced', { detail: { trades: tradeCount, reports: reportCount, lessons: lessonCount } }));
     } catch (error) {
       setStatus('تعذرت المزامنة: ' + (error?.message || 'خطأ غير معروف'), true);
     } finally {
@@ -239,8 +264,11 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.0';
     client.auth.onAuthStateChange((_event, session) => {
       refreshAuth().then(() => { if (session?.user) syncAll(); }).catch(error => setStatus(error.message, true));
     });
+    window.addEventListener('sati:trade-opened', () => {
+      if (Date.now() - lastSync > 500) syncAll();
+    });
     window.addEventListener('sati:trade-closed', () => {
-      if (Date.now() - lastSync > 1000) syncAll();
+      if (Date.now() - lastSync > 500) syncAll();
     });
     window.addEventListener('online', () => syncAll());
     document.addEventListener('visibilitychange', () => {
