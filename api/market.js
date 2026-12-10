@@ -200,36 +200,60 @@ function analyzeGold(rows, timeframe = '1h') {
   return {timeframe,candleCount:rows.length,lastCandleAt:c.time,price:c.close,signal:buy?'شراء':sell?'بيع':'انتظار',confidence:buy||sell?Math.round(50+Math.min(35,Math.abs(strength-50)*.7)):0,entry:buy||sell?+c.close.toFixed(2):null,stopLoss:buy?+(c.close-1.5*atr).toFixed(2):sell?+(c.close+1.5*atr).toFixed(2):null,takeProfit:buy?+(c.close+3*atr).toFixed(2):sell?+(c.close-3*atr).toFixed(2):null,indicators:{rsi14:+strength.toFixed(2),ema20:+e20.toFixed(2),ema50:+e50.toFixed(2),macd:+macd.toFixed(4),atr14:+atr.toFixed(2)},source:rows.source,rules:'EMA20/EMA50 + MACD + RSI؛ وقف 1.5×ATR وهدف 3×ATR. إشارة تعليمية وليست ضماناً.'};
 }
 async function goldSpotQuoteBase() {
-  // Gold API is the primary live spot feed for the chart. Keep the fast path
-  // first: the former Yahoo-first order waited on a provider that currently
-  // returns no XAUUSD data before reaching this working spot endpoint.
+  // XAUS exposes an explicit freshness contract for true XAU/USD spot.
+  // Reject cached/stale prices instead of presenting them as live market ticks.
+  let xausError = null;
+  try {
+    const data = await fetchJson('https://xaus.com/api/v1/spot?compact=1', 3500);
+    const price = Number(data && (data.spot_usd_oz || data.xau && data.xau.price));
+    const state = data && data.data_state || {};
+    const asOf = data && (data.price_as_of || state.as_of);
+    const quoteMs = asOf ? Date.parse(asOf) : NaN;
+    const ageSeconds = Number(state.age_seconds);
+    const computedAge = Number.isFinite(quoteMs) ? Math.max(0, (Date.now() - quoteMs) / 1000) : Infinity;
+    const fresh = state.status === 'fresh' &&
+      (Number.isFinite(ageSeconds) ? ageSeconds <= 120 : computedAge <= 120) &&
+      computedAge <= 180;
+    if (!Number.isFinite(price) || price <= 0) throw new Error('XAUS returned an invalid XAU/USD price');
+    if (!fresh) throw new Error('XAUS XAU/USD quote is stale or has no verifiable fresh timestamp');
+    const fetchedAt = new Date(quoteMs).toISOString();
+    return {
+      symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce',
+      source: 'XAUS XAU/USD spot · freshness verified', freshness: 'live_spot',
+      fetchedAt, timestamp: Math.floor(quoteMs / 1000), dataState: state
+    };
+  } catch (error) { xausError = error; }
+
+  // Independent live quote fallback; still validate the provider's own timestamp.
   try {
     const data = await fetchJson('https://api.gold-api.com/price/XAU', 2500);
     const price = Number(data && data.price);
-    if (!Number.isFinite(price) || price <= 0) throw new Error('Gold API returned an invalid XAUUSD price');
-    const fetchedAt = data.updatedAt && Number.isFinite(Date.parse(data.updatedAt))
-      ? new Date(data.updatedAt).toISOString()
-      : new Date().toISOString();
+    const updatedMs = data && data.updatedAt ? Date.parse(data.updatedAt) : NaN;
+    if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(updatedMs) ||
+        Date.now() - updatedMs > 120000 || updatedMs > Date.now() + 30000) {
+      throw new Error('Gold API returned an invalid or stale XAUUSD quote');
+    }
+    const fetchedAt = new Date(updatedMs).toISOString();
     return {
       symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce',
-      source: 'Gold API XAU/USD spot', freshness: 'live_spot',
-      fetchedAt, timestamp: Math.floor(Date.parse(fetchedAt) / 1000)
+      source: 'Gold API XAU/USD spot · timestamp verified', freshness: 'live_spot',
+      fetchedAt, timestamp: Math.floor(updatedMs / 1000)
     };
   } catch (goldError) {
-    // Optional independent fallbacks; never replace spot gold with PAXG/XAUT.
     const key = process.env.TWELVE_DATA_API_KEY;
     if (key) {
       try {
         const params = new URLSearchParams({ symbol: 'XAU/USD', apikey: key });
         const data = await fetchJson('https://api.twelvedata.com/quote?' + params.toString(), 4500);
         const price = Number(data && (data.close || data.price));
-        if (data && data.status !== 'error' && Number.isFinite(price) && price > 0) {
-          const fetchedAt = data.datetime && Number.isFinite(Date.parse(data.datetime))
-            ? new Date(data.datetime).toISOString() : new Date().toISOString();
+        const quoteMs = data && data.datetime ? Date.parse(data.datetime) : NaN;
+        if (data && data.status !== 'error' && Number.isFinite(price) && price > 0 &&
+            Number.isFinite(quoteMs) && Date.now() - quoteMs <= 180000) {
+          const fetchedAt = new Date(quoteMs).toISOString();
           return {
             symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce',
             source: 'Twelve Data XAU/USD', freshness: 'provider_quote',
-            fetchedAt, timestamp: Math.floor(Date.parse(fetchedAt) / 1000)
+            fetchedAt, timestamp: Math.floor(quoteMs / 1000)
           };
         }
       } catch (_) { /* continue to Yahoo Finance */ }
@@ -240,17 +264,20 @@ async function goldSpotQuoteBase() {
       const quote = chart && chart.indicators && chart.indicators.quote && chart.indicators.quote[0];
       const closes = quote && Array.isArray(quote.close) ? quote.close.filter(x => Number.isFinite(Number(x))) : [];
       const price = Number(chart && chart.meta && chart.meta.regularMarketPrice || closes[closes.length - 1]);
-      if (Number.isFinite(price) && price > 0) {
-        const marketTime = chart.meta && chart.meta.regularMarketTime;
-        const fetchedAt = marketTime ? new Date(marketTime * 1000).toISOString() : new Date().toISOString();
+      const marketTime = chart && chart.meta && chart.meta.regularMarketTime;
+      const quoteMs = Number(marketTime) * 1000;
+      if (Number.isFinite(price) && price > 0 && Number.isFinite(quoteMs) &&
+          Date.now() - quoteMs <= 180000) {
+        const fetchedAt = new Date(quoteMs).toISOString();
         return {
           symbol: 'XAUUSD', price, currency: 'USD', unit: 'troy_ounce',
           source: 'Yahoo Finance XAUUSD=X', freshness: 'market_snapshot',
-          fetchedAt, timestamp: Math.floor(Date.parse(fetchedAt) / 1000)
+          fetchedAt, timestamp: Math.floor(quoteMs / 1000)
         };
       }
     } catch (_) { /* all providers unavailable */ }
-    throw new Error('No valid XAUUSD spot quote from Gold API, Twelve Data or Yahoo Finance: ' +
+    throw new Error('No fresh XAUUSD spot quote. XAUS: ' +
+      String(xausError && xausError.message || xausError) + '; Gold API: ' +
       String(goldError && goldError.message || goldError));
   }
 }
