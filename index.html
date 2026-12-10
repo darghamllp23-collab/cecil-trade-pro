@@ -874,6 +874,16 @@ body.light .auto-sel select,body.light .auto-chk{background:#fff;border-color:rg
 .sc-top{display:flex;justify-content:space-between;align-items:center;opacity:.8}.sc-t{font-size:10px;opacity:.7}.sc-v{font-size:16px;font-weight:700;margin-top:4px}.sc-c{font-size:10px;display:flex;align-items:center;gap:2px;margin-top:2px}
 </style>
 <link rel="stylesheet" href="/sati-cosmic-ui.css">
+
+<style id="cecil-compact-navigation">
+  /* Keep the strategy engine and trade history intact; remove only redundant controls from view. */
+  #btnLog,
+  #btnTrades,
+  .tabs button[data-tab="trd"],
+  #pane-trd {
+    display: none !important;
+  }
+</style>
 </head>
 <body>
 
