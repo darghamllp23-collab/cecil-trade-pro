@@ -10886,8 +10886,18 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   document.addEventListener('keydown',e=>{if(e.key==='Escape')closePanel()});
  }
  function boot(){account=read(KEYS.account,{balance:10000,initial:10000});journal=read(KEYS.journal,[]);trades=read(KEYS.trades,[]);$('satiBalanceInput').value=account.balance||10000;bind();renderAccount();renderExternalIntel();syncChartLevels();window.__SATI_REFRESH_CHART_FLOW__=refreshChartOrderFlow;refreshChartOrderFlow().catch(()=>{});if(orderFlowTimer)clearInterval(orderFlowTimer);orderFlowTimer=setInterval(()=>refreshChartOrderFlow().catch(()=>{}),30000);if(monitorTimer)clearInterval(monitorTimer);monitorTimer=setInterval(()=>monitorPaperTrades().catch(()=>{}),15000);if(quoteMonitorTimer)clearInterval(quoteMonitorTimer);quoteMonitorTimer=setInterval(()=>monitorPaperQuotes().catch(()=>{}),5000);setTop('جاهز للاتصال',true)}
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
+ // Publish the analysis API before optional UI boot work. A rendering/binding
+ // failure must never leave the strategy engine without its data interface.
  window.__SATI_TERMINAL__={refreshAll,runMTF,runLiquidity,runBacktest,scanMarkets,runRadar,getBars,currentSym,currentTf,NAMES};
+ function safeBoot(){
+   try { boot(); }
+   catch(error) {
+     console.error('[SATI] boot initialization failed:', error);
+     const status=$('satiTopStatus');
+     if(status){status.textContent='المحرك متصل؛ تعثرت تهيئة جزء من الواجهة: '+(error&&error.message?error.message:'خطأ غير معروف');status.className='sati-badge bad';}
+   }
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',safeBoot,{once:true});else safeBoot();
 })();
 </script>
 <script src="/sati-paper-accounting.js" defer></script>
