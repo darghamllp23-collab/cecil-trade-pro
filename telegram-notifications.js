@@ -7,7 +7,8 @@
     catch (_) { return { enabled: true }; }
   })();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) {} };
-  let configured = false;\n  let signalQueue = Promise.resolve();
+  let configured = false;
+  let signalQueue = Promise.resolve();
 
   async function request(kind, trade) {
     const response = await fetch('/api/telegram', {
@@ -75,7 +76,16 @@
     refresh();
   }
 
-  window.addEventListener('sati:signal', e => {\n    const signal = e.detail && e.detail.signal;\n    if (!state.enabled || !signal) return;\n    signalQueue = signalQueue.then(() => new Promise(resolve => setTimeout(resolve, 1300)))\n      .then(() => request('signal', signal))\n      .then(() => status('تم إرسال توصية الساطي إلى Telegram.', false))\n      .catch(err => status('تعذر إرسال توصية الساطي: ' + err.message, true));\n  });\n\n  window.addEventListener('sati:trade-opened', e => {
+  window.addEventListener('sati:signal', e => {
+    const signal = e.detail && e.detail.signal;
+    if (!state.enabled || !signal) return;
+    signalQueue = signalQueue.then(() => new Promise(resolve => setTimeout(resolve, 1300)))
+      .then(() => request('signal', signal))
+      .then(() => status('تم إرسال توصية الساطي إلى Telegram.', false))
+      .catch(err => status('تعذر إرسال توصية الساطي: ' + err.message, true));
+  });
+
+  window.addEventListener('sati:trade-opened', e => {
     const trade = e.detail && e.detail.trade;
     if (!state.enabled || !trade) return;
     request('trade_opened', trade).then(() => status('تم إرسال إشعار فتح الصفقة إلى Telegram.', false))
