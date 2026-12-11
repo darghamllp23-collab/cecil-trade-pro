@@ -31,7 +31,7 @@ function formatTrade(kind, trade) {
       'RSI: ' + clean(trade.rsi ?? '—', 12),
       'وقت الإشارة: ' + clean(trade.signalTime || new Date().toISOString(), 40),
       'تنبيه: توصية تحليلية وليست تنفيذاً لصفقة.'
-    ].join('\\n');
+    ].join('\n');
   }
   const symbol = clean(trade.sym || trade.symbol || '—', 24).toUpperCase();
   const side = clean(trade.side || '—', 8);
